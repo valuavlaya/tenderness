@@ -1827,7 +1827,7 @@
   })();
 </script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script>
+<script>
 (function() {
   const BOT = 'tenderness_pair_bot';
   const URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
@@ -1844,12 +1844,18 @@
   const msgs = () => JSON.parse(localStorage.getItem('td_msgs') || '[]');
   const setMsgs = l => localStorage.setItem('td_msgs', JSON.stringify(l));
 
+  function findStore() {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i), v = localStorage.getItem(k) || '';
+      if (v.includes('LOVE-') && v.startsWith('{')) return { k, d: JSON.parse(v) };
+    }
+    return null;
+  }
+
   function myCode() {
     if (meta().myCode) return meta().myCode;
-    for (let i = 0; i < localStorage.length; i++) {
-      const m = (localStorage.getItem(localStorage.key(i)) || '').match(/LOVE-\d+/);
-      if (m) return setMeta({ myCode: m[0] }).myCode;
-    }
+    const s = findStore();
+    if (s?.d?.myCode) return setMeta({ myCode: s.d.myCode }).myCode;
     const d = document.body.innerText.match(/LOVE-\d+/)?.[0];
     return d ? setMeta({ myCode: d }).myCode : '';
   }
@@ -1865,23 +1871,25 @@
     if (inp.length >= 2 && btn) { inp[0].value = code; inp[1].value = name || 'Партнёр 🤍'; btn.click(); }
   }
 
-  function drawMsgs(list) {
-    const welcome = Array.from(document.querySelectorAll('#tab-chat div')).find(e => e.children.length === 0 && e.textContent.includes('Добро пожаловать в комнату пары'));
-    const box = welcome?.parentElement?.parentElement || welcome?.parentElement;
-    if (!box) return;
-    list.forEach(m => {
-      if (!m?.id || box.querySelector('[data-cid="' + m.id + '"]')) return;
-      const me = m.uid === uid;
-      const row = document.createElement('div');
-      row.dataset.cid = m.id;
-      row.style.cssText = 'display:flex;justify-content:' + (me ? 'flex-end' : 'flex-start') + ';margin:6px 0;width:100%';
-      const b = document.createElement('div');
-      b.style.cssText = (me ? 'background:#f7e4ec;border-radius:18px 18px 4px 18px;' : 'background:#fff;border:1px solid var(--line);border-radius:18px 18px 18px 4px;') + 'padding:10px 14px;max-width:78%;font-size:14px;color:var(--ink)';
-      b.textContent = m.text;
-      row.appendChild(b);
-      box.appendChild(row);
-    });
-    box.scrollTop = box.scrollHeight;
+  function syncToNative(list) {
+    const s = findStore();
+    if (!s || !Array.isArray(list)) return;
+    const mapped = list.map(m => ({
+      id: m.id,
+      from: m.uid === uid ? 'me' : 'partner',
+      sender: m.uid === uid ? 'me' : 'partner',
+      author: m.name || 'Партнёр',
+      text: m.text,
+      msg: m.text,
+      time: m.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    }));
+    if (JSON.stringify(s.d.chat) !== JSON.stringify(mapped)) {
+      s.d.chat = mapped;
+      localStorage.setItem(s.k, JSON.stringify(s.d));
+      if (typeof window.state === 'object' && window.state) window.state.chat = mapped;
+      if (typeof window.renderChat === 'function') window.renderChat();
+      else if (typeof window.renderAll === 'function') window.renderAll();
+    }
   }
 
   async function push(room, extra) {
@@ -1893,20 +1901,29 @@
     } catch (e) {}
   }
 
+  function captureText(val) {
+    const t = (val || '').trim();
+    if (!t) return;
+    const l = msgs();
+    if (l.length && l[l.length - 1].uid === uid && l[l.length - 1].text === t && Date.now() - Number(l[l.length - 1].id.split('_')[0]) < 1500) return;
+    l.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 5), uid, name: uname, text: t, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+    setMsgs(l);
+    syncToNative(l);
+    push(meta().roomCode || myCode());
+  }
   function hookChat() {
     const tab = document.getElementById('tab-chat');
     const inp = tab?.querySelector('input');
     if (!inp || tab.dataset.ok) return;
     tab.dataset.ok = '1';
-    const send = () => {
-      const t = inp.value.trim();
-      if (!t) return;
-      const l = msgs();
-      l.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 5), uid, text: t });
-      setMsgs(l); drawMsgs(l); push(meta().roomCode || myCode());
-    };
-    inp.parentElement?.querySelector('button:last-of-type')?.addEventListener('click', send, true);
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); }, true);
+    let draft = '';
+    inp.addEventListener('input', () => { if (inp.value.trim()) draft = inp.value; });
+    const sendBtn = inp.parentElement?.querySelector('button:last-of-type');
+    if (sendBtn) {
+      sendBtn.addEventListener('pointerdown', () => captureText(inp.value || draft), true);
+      sendBtn.addEventListener('click', () => { captureText(inp.value || draft); draft = ''; }, true);
+    }
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { captureText(inp.value || draft); draft = ''; } }, true);
   }
 
   async function sync() {
@@ -1923,7 +1940,7 @@
       (r.msgs || []).forEach(x => { if (x?.id && !map.has(x.id)) { map.set(x.id, x); added = true; } });
       const all = Array.from(map.values());
       if (added) setMsgs(all);
-      drawMsgs(all);
+      syncToNative(all);
       if (msgs().length > (r.msgs || []).length) await push(room);
     } catch (e) {}
   }
@@ -1954,7 +1971,8 @@
   }
 
   setTimeout(() => {
-    hookChat(); drawMsgs(msgs());
+    hookChat();
+    syncToNative(msgs());
     const mc = myCode(), inv = startCode(), m = meta();
     if (inv && inv !== mc && m.usedInv !== inv && m.roomCode !== inv) {
       setMeta({ joined: true, roomCode: inv, usedInv: inv });
@@ -1962,7 +1980,7 @@
       push(inv, { joined: true, guestName: uname });
     }
     sync();
-  }, 600);
+  }, 500);
   setInterval(() => { hookChat(); sync(); }, 2000);
 })();
 </script>
