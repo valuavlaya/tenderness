@@ -1408,7 +1408,99 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
       }
       pullFromCloud();
     }, 500);
+let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
+    let lastNotifId = localStorage.getItem('td_last_notif') || '';
 
+    const prevDrawChat = drawChat;
+    drawChat = function() {
+      prevDrawChat.apply(this, arguments);
+      const coupons = chat.filter(m => m.type !== 'txt' && m.type !== 'sticker' && m.type !== 'duel');
+      const cards = document.querySelectorAll('#chatBox .coupon-box');
+      cards.forEach((card, i) => {
+        const m = coupons[i];
+        const btn = card.querySelector('button');
+        if (!m || !btn) return;
+        if (m.me && !m.ok) {
+          btn.innerText = '⏳ Ждёт прощения';
+          btn.disabled = true;
+          btn.style.opacity = '0.75';
+        } else if (!m.me && !m.ok) {
+          const oldClick = btn.onclick;
+          btn.onclick = function() {
+            if (m.ok) return;
+            if (oldClick) oldClick.apply(this, arguments);
+            saveChatLocal();
+            pushToCloud();
+          };
+        }
+      });
+    };
+    drawChat();
+
+    function playMsgTone() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1175, ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.25);
+      } catch (e) {}
+    }
+
+    function updateChatBadgeAndNotif() {
+      const navChat = document.getElementById('nav-chat');
+      let badge = document.getElementById('chatUnreadBadge');
+      if (navChat && !badge) {
+        navChat.style.position = 'relative';
+        badge = document.createElement('span');
+        badge.id = 'chatUnreadBadge';
+        badge.style.cssText = 'position:absolute;top:2px;right:10px;background:#e84a7f;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;padding:0 5px;border-radius:99px;display:none;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(232,74,127,0.4);z-index:5;';
+        navChat.appendChild(badge);
+      }
+
+      const inChat = document.getElementById('tab-chat')?.classList.contains('active');
+      if (inChat) {
+        seenCount = chat.length;
+        localStorage.setItem('td_seen_cnt', String(seenCount));
+        if (badge) badge.style.display = 'none';
+        return;
+      }
+
+      if (seenCount > chat.length) seenCount = chat.length;
+      const freshFromPartner = chat.slice(seenCount).filter(m => !m.me);
+      const unread = freshFromPartner.length;
+
+      if (badge) {
+        if (unread > 0) {
+          badge.textContent = unread > 99 ? '99+' : String(unread);
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+
+      const newest = freshFromPartner[freshFromPartner.length - 1];
+      if (newest && newest._id && newest._id !== lastNotifId) {
+        lastNotifId = newest._id;
+        localStorage.setItem('td_last_notif', lastNotifId);
+        const sender = user?.partnerName || 'Партнёр 🤍';
+        const isCoupon = newest.type !== 'txt' && newest.type !== 'sticker' && newest.type !== 'duel';
+        const preview = newest.type === 'txt' ? newest.text : (newest.type === 'sticker' ? 'Отправил(а) милый стикер ✨' : (newest.type === 'duel' ? 'Вызывает тебя на батл! ⚔️' : 'Отправил(а) купон заботы! 💌'));
+        if (typeof notify === 'function') {
+          notify(sender, preview, isCoupon ? 'coupon' : 'all', isCoupon ? '💌' : '💬');
+        }
+        if (typeof notifMode === 'undefined' || notifMode !== 'mute') {
+          playMsgTone();
+          tg?.HapticFeedback?.notificationOccurred?.('success');
+        }
+      }
+    }
+  setInterval(updateChatBadgeAndNotif, 800);
     setInterval(pullFromCloud, 1500);
   })();
   function sendWheelToChat() {
