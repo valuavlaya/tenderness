@@ -1234,8 +1234,8 @@
     localStorage.setItem('td_uid', uid);
     const uname = (tg?.initDataUnsafe?.user?.first_name || 'Партнёр').trim();
 
-    const getRoom = () => ((user?.partnerCode || user?.code || '').trim().toUpperCase());
-    const getMyCode = () => ((user?.code || '').trim().toUpperCase());
+    const getMyCode = () => ((user?.code || document.getElementById('myInviteCode')?.innerText || '').trim().toUpperCase());
+const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
 
     function saveChatLocal() {
       safeSet('td_chat_v17', chat);
