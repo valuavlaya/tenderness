@@ -1826,5 +1826,23 @@
     };
   })();
 </script>
+  <script>
+  (function() {
+    const shareBtn = document.querySelector('#tab-pair .btn-full');
+    if (shareBtn) {
+      shareBtn.onclick = function() {
+        const code = (document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim();
+        const text = `Присоединяйся ко мне в игру Tenderness 14+ 🤍\nМой код пары: ${code}`;
+        const botUrl = 'https://' + 't.me/tenderness_pair_bot';
+const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUrl) + '&text=' + encodeURIComponent(text);
+        if (window.Telegram?.WebApp?.openTelegramLink) {
+          window.Telegram.WebApp.openTelegramLink(tgShareUrl);
+        } else {
+          window.open(tgShareUrl, '_blank');
+        }
+      };
+    }
+  })();
+  </script>
 </body>
 </html>
