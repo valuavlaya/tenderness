@@ -1759,45 +1759,51 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
     };
 let lastPickedDisputeMode = 'coin';
 
-    document.addEventListener('click', (e) => {
-      const box = e.target.closest('#tab-disputes');
-      if (!box) return;
-      const el = e.target.closest('button, .pill, [onclick], div');
-      const t = (el?.textContent || '').trim();
-      if (t.length > 35) return;
-      if (t.includes('Цу-е-фа')) lastPickedDisputeMode = 'rps';
-      else if (t.includes('Баттл')) lastPickedDisputeMode = 'taps';
-      else if (t.includes('Монетка')) lastPickedDisputeMode = 'coin';
-    }, true);
+    function detectDisputeNow() {
+      const rpsEl = document.getElementById('rpsStatus');
+      const tapEl = document.getElementById('p1Score');
+      if (rpsEl && rpsEl.offsetParent !== null) return 'rps';
+      if (tapEl && tapEl.offsetParent !== null) return 'taps';
+      return lastPickedDisputeMode || 'coin';
+    }
 
     function openDisputeSubTab(modeName) {
       lastPickedDisputeMode = modeName;
       if (typeof goTab === 'function') goTab('disputes');
       const kw = modeName === 'rps' ? 'Цу-е-фа' : (modeName === 'taps' ? 'Баттл' : 'Монетка');
-      const subBtn = Array.from(document.querySelectorAll('#tab-disputes button, #tab-disputes .pill, #tab-disputes [onclick]')).find(b => b.textContent.includes(kw) && !b.textContent.includes('Вызываю'));
-      if (subBtn) subBtn.click();
+      const candidates = Array.from(document.querySelectorAll('#tab-disputes *')).filter(el => el.children.length === 0 && (el.textContent || '').trim().includes(kw) && !(el.textContent || '').includes('Вызываю'));
+      if (candidates[0]) {
+        candidates[0].click();
+        candidates[0].parentElement?.click();
+      }
     }
 
-    setTimeout(() => {
-      const inviteDuelBtn = Array.from(document.querySelectorAll('#tab-disputes button')).find(b => b.textContent.includes('Вызываю тебя на дуэль'));
-      if (inviteDuelBtn && !inviteDuelBtn.dataset.hooked) {
-        inviteDuelBtn.dataset.hooked = '1';
-        inviteDuelBtn.addEventListener('click', () => {
-          const picked = lastPickedDisputeMode;
-          setTimeout(() => {
-            const lastM = chat[chat.length - 1];
-            if (lastM && lastM.type === 'duel') {
-              const label = picked === 'rps' ? 'Цу-е-фа ✌️' : (picked === 'taps' ? 'Баттл тапов ⚡' : 'Монетку судьбы 🪙');
-              lastM.duelMode = picked;
-              lastM.text = 'Вызываю тебя на дуэль: ' + label + '!';
-              saveChatLocal();
-              pushToCloud();
-            }
-            openDisputeSubTab(picked);
-          }, 80);
-        });
+    document.addEventListener('click', (e) => {
+      const box = e.target.closest('#tab-disputes');
+      if (!box) return;
+      const txt = (e.target.textContent || '').trim();
+      if (txt.includes('Вызываю тебя на дуэль')) {
+        const picked = detectDisputeNow();
+        lastPickedDisputeMode = picked;
+        setTimeout(() => {
+          const lastM = chat[chat.length - 1];
+          if (lastM && lastM.type === 'duel') {
+            const label = picked === 'rps' ? 'Цу-е-фа ✌️' : (picked === 'taps' ? 'Баттл тапов ⚡' : 'Монетку судьбы 🪙');
+            lastM.duelMode = picked;
+            lastM.text = 'Вызываю тебя на дуэль: ' + label + '!';
+            saveChatLocal();
+            pushToCloud();
+          }
+          openDisputeSubTab(picked);
+        }, 60);
+        return;
       }
-    }, 600);
+      if (txt.length <= 35) {
+        if (txt.includes('Цу-е-фа')) lastPickedDisputeMode = 'rps';
+        else if (txt.includes('Баттл')) lastPickedDisputeMode = 'taps';
+        else if (txt.includes('Монетка')) lastPickedDisputeMode = 'coin';
+      }
+    }, true);
 
     const prevDrawDuelHook = drawChat;
     drawChat = function() {
@@ -1806,9 +1812,10 @@ let lastPickedDisputeMode = 'coin';
       const duelCards = document.querySelectorAll('#chatBox .duel-invite-card');
       duelCards.forEach((card, i) => {
         const m = duelMsgs[i];
-        const btn = card.querySelector('button');
+        const btn = card.querySelector('button, [onclick], div:last-child');
         if (!m || !btn) return;
-        btn.onclick = () => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
           const mode = m.duelMode || (m.text.includes('Цу-е-фа') ? 'rps' : (m.text.includes('Баттл') ? 'taps' : 'coin'));
           openDisputeSubTab(mode);
         };
