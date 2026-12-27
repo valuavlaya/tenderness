@@ -1223,7 +1223,195 @@
       notify('Колесо заботы', 'Выпало: ' + lastWheelIdea, 'all', '🌸');
     }, 3250);
   }
+(function() {
+    const BOT = 'tenderness_pair_bot';
+    const SB_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
+    const SB_KEY = 'sb_publishable_ixFcwoJf750EDKXSjZ8QIw_HqNDmdeJ';
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
 
+    const uid = String(tg?.initDataUnsafe?.user?.id || localStorage.getItem('td_uid') || ('u' + Math.random().toString(36).slice(2, 8)));
+    localStorage.setItem('td_uid', uid);
+    const uname = (tg?.initDataUnsafe?.user?.first_name || 'Партнёр').trim();
+
+    const getRoom = () => ((user?.partnerCode || user?.code || '').trim().toUpperCase());
+    const getMyCode = () => ((user?.code || '').trim().toUpperCase());
+
+    function saveChatLocal() {
+      safeSet('td_chat_v17', chat);
+    }
+
+    function restoreChatLocal() {
+      const saved = safeGet('td_chat_v17', null);
+      if (Array.isArray(saved) && saved.length) {
+        chat.splice(0, chat.length, ...saved);
+      }
+    }
+
+    function stampIds() {
+      let changed = false;
+      chat.forEach(m => {
+        if (!m._id) {
+          m._id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          m._uid = uid;
+          changed = true;
+        }
+      });
+      return changed;
+    }
+
+    let isPulling = false;
+    let lastPushedHash = '';
+
+    async function pushToCloud(extra) {
+      const room = getRoom();
+      if (!room || isPulling) return;
+      stampIds();
+      saveChatLocal();
+      const host = room === getMyCode();
+      const payload = Object.assign({
+        chat: chat,
+        joined: Boolean(user?.partnerCode),
+        hostName: host ? (user?.name || uname) : '',
+        guestName: !host ? (user?.name || uname) : '',
+        reset: false
+      }, extra || {});
+
+      const hash = JSON.stringify({ c: payload.chat, j: payload.joined, h: payload.hostName, g: payload.guestName, r: payload.reset });
+      if (!extra && hash === lastPushedHash) return;
+      lastPushedHash = hash;
+
+      try {
+        await fetch(SB_URL, {
+          method: 'POST',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ code: room, data: payload, updated_at: new Date().toISOString() })
+        });
+      } catch (e) {}
+    }
+
+    restoreChatLocal();
+
+    setTimeout(() => {
+      const origDrawChat = drawChat;
+      drawChat = function() {
+        const hadNew = stampIds();
+        saveChatLocal();
+        origDrawChat.apply(this, arguments);
+        if (hadNew && !isPulling) pushToCloud();
+      };
+      drawChat();
+    }, 50);
+
+    function startCode() {
+      const raw = decodeURIComponent(tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam') || '').trim().toUpperCase();
+      return raw ? (raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-')) : null;
+    }
+
+    function connectPair(targetCode, pName) {
+      const inpC = document.getElementById('partnerCodeInput');
+      const inpN = document.getElementById('partnerNameInput');
+      if (inpC && inpN) {
+        inpC.value = targetCode;
+        inpN.value = pName || 'Любимый человек 🤍';
+        linkPartner();
+      }
+    }
+
+    async function pullFromCloud() {
+      const room = getRoom();
+      const mc = getMyCode();
+      if (!room) return;
+
+      try {
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const r = rows?.[0]?.data;
+        if (!r) {
+          if (chat.length > 1) await pushToCloud();
+          return;
+        }
+
+        if (r.reset && user?.partnerCode) {
+          localStorage.removeItem('td_user_v17');
+          localStorage.removeItem('td_chat_v17');
+          localStorage.removeItem('td_used_inv');
+          location.reload();
+          return;
+      }
+        if (r.joined && !user?.partnerCode && room === mc) {
+          connectPair(mc, r.guestName || 'Любимый человек 🤍');
+        }
+
+        const remoteList = Array.isArray(r.chat) ? r.chat : [];
+        if (remoteList.length) {
+          const localMap = new Map(chat.map(m => [m._id, m]));
+          let updated = false;
+
+          remoteList.forEach(rm => {
+            if (!rm?._id) return;
+            const mapped = Object.assign({}, rm, { me: rm._uid === uid });
+            const ex = localMap.get(rm._id);
+            if (!ex) {
+              localMap.set(rm._id, mapped);
+              updated = true;
+            } else if (JSON.stringify(ex.reacts || []) !== JSON.stringify(mapped.reacts || []) || ex.ok !== mapped.ok) {
+              localMap.set(rm._id, mapped);
+              updated = true;
+            }
+          });
+
+          if (updated) {
+            isPulling = true;
+            const merged = Array.from(localMap.values()).sort((a, b) => Number(String(a._id || 0).split('_')[0]) - Number(String(b._id || 0).split('_')[0]));
+            chat.splice(0, chat.length, ...merged);
+            saveChatLocal();
+            drawChat();
+            setTimeout(() => { isPulling = false; }, 200);
+          }
+        }
+      } catch (e) {
+        isPulling = false;
+      }
+    }
+
+    setTimeout(() => {
+      window.shareInvite = function() {
+        const link = 'https://' + 't.me/' + BOT + '/game?startapp=' + getMyCode().replace('-', '');
+        const u = 'https://' + 't.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent('Присоединяйся ко мне в игру Tenderness 14+ 🤍');
+        tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
+      };
+      const shareBtn = document.querySelector('#tab-pair .btn-full');
+      if (shareBtn) shareBtn.textContent = '💌 Отправить приглашение в Telegram';
+
+      const panel = document.querySelector('#tab-pair .panel:last-of-type');
+      if (panel && !document.getElementById('resetPairBtn')) {
+        const w = document.createElement('div');
+        w.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);text-align:center';
+        w.innerHTML = '<button id="resetPairBtn" class="pill" style="color:#b83b5e;border-color:#f3c6d3;font-size:12px">💔 Сбросить текущую пару</button>';
+        panel.appendChild(w);
+        document.getElementById('resetPairBtn').onclick = async () => {
+          if (!confirm('Разорвать текущую пару?')) return;
+          await pushToCloud({ reset: true, chat: [], joined: false });
+          localStorage.removeItem('td_user_v17');
+          localStorage.removeItem('td_chat_v17');
+          localStorage.removeItem('td_used_inv');
+          location.reload();
+        };
+      }
+
+      const mc = getMyCode(), inv = startCode();
+      if (inv && inv !== mc && !user?.partnerCode && localStorage.getItem('td_used_inv') !== inv) {
+        localStorage.setItem('td_used_inv', inv);
+        connectPair(inv, 'Любимый человек 🤍');
+        pushToCloud({ joined: true, guestName: user?.name || uname });
+      }
+      pullFromCloud();
+    }, 500);
+
+    setInterval(pullFromCloud, 1500);
+  })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
     chat.push({ type: 'txt', me: true, text: '🌸 Выпало в Колесе заботы: ' + lastWheelIdea, reacts: [] });
@@ -1827,206 +2015,5 @@
   })();
 </script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script>
-(function() {
-  const BOT = 'tenderness_pair_bot';
-  const URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
-  const KEY = 'sb_publishable_ixFcwoJf750EDKXSjZ8QIw_HqNDmdeJ';
-  const tg = window.Telegram?.WebApp;
-  if (tg) { tg.ready(); tg.expand(); }
-
-  const uid = String(tg?.initDataUnsafe?.user?.id || localStorage.getItem('td_uid') || ('u' + Math.random().toString(36).slice(2, 8)));
-  localStorage.setItem('td_uid', uid);
-  const uname = (tg?.initDataUnsafe?.user?.first_name || 'Партнёр').trim();
-
-  const getUser = () => { try { return JSON.parse(localStorage.getItem('td_user_v17') || 'null'); } catch (e) { return null; } };
-  const getRoom = () => ((getUser()?.partnerCode || getUser()?.code || document.getElementById('myInviteCode')?.innerText || '').trim().toUpperCase());
-  const getMyCode = () => ((getUser()?.code || document.getElementById('myInviteCode')?.innerText || '').trim().toUpperCase());
-
-  function saveChatLocal() {
-    if (Array.isArray(window.chat)) {
-      localStorage.setItem('td_chat_v17', JSON.stringify(window.chat));
-    }
-  }
-
-  function restoreChatLocal() {
-    try {
-      const saved = JSON.parse(localStorage.getItem('td_chat_v17') || '[]');
-      if (Array.isArray(saved) && saved.length && Array.isArray(window.chat)) {
-        window.chat.splice(0, window.chat.length, ...saved);
-      }
-    } catch (e) {}
-  }
-
-  function stampIds() {
-    if (!Array.isArray(window.chat)) return false;
-    let changed = false;
-    window.chat.forEach(m => {
-      if (!m._id) {
-        m._id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-        m._uid = uid;
-        changed = true;
-      }
-    });
-    return changed;
-  }
-
-  let isPulling = false;
-  let lastPushedHash = '';
-
-  async function pushToCloud(extra) {
-    const room = getRoom();
-    if (!room || isPulling) return;
-    stampIds();
-    saveChatLocal();
-    const u = getUser();
-    const host = room === getMyCode();
-    const payload = Object.assign({
-      chat: Array.isArray(window.chat) ? window.chat : [],
-      joined: Boolean(u?.partnerCode),
-      hostName: host ? (u?.name || uname) : '',
-      guestName: !host ? (u?.name || uname) : '',
-      reset: false
-    }, extra || {});
-
-    const hash = JSON.stringify({ c: payload.chat, j: payload.joined, h: payload.hostName, g: payload.guestName, r: payload.reset });
-    if (!extra && hash === lastPushedHash) return;
-    lastPushedHash = hash;
-
-    try {
-      await fetch(URL, {
-        method: 'POST',
-        headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify({ code: room, data: payload, updated_at: new Date().toISOString() })
-      });
-    } catch (e) {}
-  }
-
-  if (typeof window.drawChat === 'function') {
-    const origDrawChat = window.drawChat;
-    window.drawChat = function() {
-      const hadNew = stampIds();
-      saveChatLocal();
-      origDrawChat.apply(this, arguments);
-      if (hadNew && !isPulling) pushToCloud();
-    };
-  }
-
-  function startCode() {
-    const raw = decodeURIComponent(tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam') || '').trim().toUpperCase();
-    return raw ? (raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-')) : null;
-  }
-
-  function connectPair(targetCode, pName) {
-    const inpC = document.getElementById('partnerCodeInput');
-    const inpN = document.getElementById('partnerNameInput');
-    if (inpC && inpN && typeof window.linkPartner === 'function') {
-      inpC.value = targetCode;
-      inpN.value = pName || 'Любимый человек 🤍';
-      window.linkPartner();
-    }
-  }
-
-  async function pullFromCloud() {
-    const room = getRoom();
-    const mc = getMyCode();
-    const u = getUser();
-    if (!room) return;
-
-    try {
-      const rows = await (await fetch(URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
-        headers: { apikey: KEY, Authorization: 'Bearer ' + KEY }
-      })).json();
-      const r = rows?.[0]?.data;
-      if (!r) {
-        if (Array.isArray(window.chat) && window.chat.length) await pushToCloud();
-        return;
-      }
-
-      if (r.reset && u?.partnerCode) {
-        localStorage.removeItem('td_user_v17');
-        localStorage.removeItem('td_chat_v17');
-        localStorage.removeItem('td_used_inv');
-        location.reload();
-        return;
-      }
-
-      if (r.joined && !u?.partnerCode && room === mc) {
-        connectPair(mc, r.guestName || 'Любимый человек 🤍');
-      }
-
-      const remoteList = Array.isArray(r.chat) ? r.chat : [];
-      if (remoteList.length && Array.isArray(window.chat)) {
-        const localMap = new Map(window.chat.map(m => [m._id, m]));
-        let updated = false;
-
-        remoteList.forEach(rm => {
-          if (!rm?._id) return;
-          const mapped = Object.assign({}, rm, { me: rm._uid === uid });
-          const ex = localMap.get(rm._id);
-          if (!ex) {
-            localMap.set(rm._id, mapped);
-            updated = true;
-          } else if (JSON.stringify(ex.reacts || []) !== JSON.stringify(mapped.reacts || []) || ex.ok !== mapped.ok) {
-            localMap.set(rm._id, mapped);
-            updated = true;
-          }
-        });
-
-        if (updated) {
-          isPulling = true;
-          const merged = Array.from(localMap.values()).sort((a, b) => Number(String(a._id).split('_')[0]) - Number(String(b._id).split('_')[0]));
-          window.chat.splice(0, window.chat.length, ...merged);
-          saveChatLocal();
-          if (typeof window.drawChat === 'function') window.drawChat();
-          setTimeout(() => { isPulling = false; }, 200);
-        }
-      }
-    } catch (e) {
-      isPulling = false;
-    }
-  }
-
-  window.shareInvite = function() {
-    const code = getMyCode();
-    const link = 'https://' + 't.me/' + BOT + '/game?startapp=' + code.replace('-', '');
-    const u = 'https://' + 't.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent('Присоединяйся ко мне в игру Tenderness 14+ 🤍');
-    tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
-  };
-  const shareBtn = document.querySelector('#tab-pair .btn-full');
-  if (shareBtn) shareBtn.textContent = '💌 Отправить приглашение в Telegram';
-
-  const panel = document.querySelector('#tab-pair .panel:last-of-type');
-  if (panel && !document.getElementById('resetPairBtn')) {
-    const w = document.createElement('div');
-    w.style.cssText = 'margin-top:14px;padding-top:12px;border-top:1px dashed var(--line);text-align:center';
-    w.innerHTML = '<button id="resetPairBtn" class="pill" style="color:#b83b5e;border-color:#f3c6d3;font-size:12px">💔 Сбросить текущую пару</button>';
-    panel.appendChild(w);
-    document.getElementById('resetPairBtn').onclick = async () => {
-      if (!confirm('Разорвать текущую пару?')) return;
-      await pushToCloud({ reset: true, chat: [], joined: false });
-      localStorage.removeItem('td_user_v17');
-      localStorage.removeItem('td_chat_v17');
-      localStorage.removeItem('td_used_inv');
-      location.reload();
-    };
-  }
-
-  restoreChatLocal();
-  if (typeof window.drawChat === 'function') window.drawChat();
-
-  setTimeout(() => {
-    const mc = getMyCode(), inv = startCode(), u = getUser();
-    if (inv && inv !== mc && !u?.partnerCode && localStorage.getItem('td_used_inv') !== inv) {
-      localStorage.setItem('td_used_inv', inv);
-      connectPair(inv, 'Любимый человек 🤍');
-      pushToCloud({ joined: true, guestName: u?.name || uname });
-    }
-    pullFromCloud();
-  }, 500);
-
-  setInterval(pullFromCloud, 1500);
-})();
-</script>
 </body>
 </html>
