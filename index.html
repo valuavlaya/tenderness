@@ -1822,12 +1822,10 @@ let lastPickedDisputeMode = 'coin';
       });
     };
   // === ОПЛАТА ЗВЁЗДАМИ TELEGRAM В МАГАЗИНЕ ===
-    const STARS_FN_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/functions/v1/stars-pay-';
-
     function convertShopPricesToStars() {
-      document.querySelectorAll('#tab-shop button, #tab-shop .shop-card').forEach(el => {
-        if (el.innerHTML && el.innerHTML.includes('₽')) {
-          el.innerHTML = el.innerHTML.replace(/(\d+)\s*₽/g, '$1 ⭐');
+      document.querySelectorAll('#tab-shop *').forEach(el => {
+        if (el.children.length === 0 && el.textContent && el.textContent.includes('₽')) {
+          el.textContent = el.textContent.replace(/(\d+)\s*₽/g, '$1 ⭐');
         }
       });
     }
@@ -1837,19 +1835,21 @@ let lastPickedDisputeMode = 'coin';
     document.addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (!btn || !btn.closest('#tab-shop')) return;
-      const txt = (btn.textContent || '').trim();
-      const match = txt.match(/(\d+)\s*(⭐|₽)/);
+      const card = btn.closest('.shop-card, div');
+      const sourceText = (btn.textContent + ' ' + (card?.textContent || '')).trim();
+      const match = sourceText.match(/(\d+)\s*(⭐|₽)/);
       if (!match) return;
 
       e.preventDefault();
       e.stopImmediatePropagation();
 
       const starsAmount = Number(match[1]) || 25;
-      const card = btn.closest('.shop-card, div');
       const titleEl = card?.querySelector('strong, b, .shop-title, div');
       const itemTitle = (titleEl?.textContent || 'Набор Tenderness 🤍').trim().slice(0, 32);
 
       const oldLabel = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = '⏳ Счёт...';
       btn.disabled = true;
       btn.innerText = '⏳ Счёт...';
 
