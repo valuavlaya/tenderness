@@ -1760,7 +1760,7 @@
   else startApp();
 </script>
   <style>
-  #nav-more { display: none; }
+  #nav-more { display: none !important; }
   .more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
   .more-card-btn {
     background: #fff; border: 1px solid var(--line); border-radius: 16px;
@@ -1769,7 +1769,7 @@
   }
   .more-card-btn:active { background: var(--accent-soft); }
   .more-card-btn.soon { opacity: 0.65; }
-  @media (max-width: 768px) {
+  @media (max-width: 540px) {
     .sidebar {
       display: grid !important; grid-template-columns: repeat(6, 1fr) !important;
       overflow: visible !important; padding: 6px 2px !important; gap: 0 !important;
@@ -1781,7 +1781,7 @@
     }
     #nav-pet .soon-tag { position: absolute; top: 0; right: 6px; padding: 1px 4px; font-size: 9px; }
   }
-</style>
+  </style>
 
 <div class="modal-bg" id="moreModal" onclick="if(event.target===this)this.style.display='none'">
   <div class="modal-card">
