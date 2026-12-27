@@ -1765,11 +1765,11 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
     }
 
     function getActiveDisputeMode() {
-      const activeSub = document.querySelector('#tab-disputes .pill.active, #tab-disputes button.active');
-      const txt = activeSub?.textContent || '';
-      if (txt.includes('Цу-е-фа')) return 'rps';
-      if (txt.includes('Баттл')) return 'taps';
-      return 'coin';
+  const rpsEl = document.getElementById('rpsStatus');
+  const tapEl = document.getElementById('p1Score');
+  if (rpsEl && rpsEl.offsetParent !== null) return 'rps';
+  if (tapEl && tapEl.offsetParent !== null) return 'taps';
+  return 'coin';
     }
 
     setTimeout(() => {
