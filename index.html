@@ -1759,5 +1759,72 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startApp);
   else startApp();
 </script>
+  <style>
+  #nav-more { display: none; }
+  .more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .more-card-btn {
+    background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    padding: 12px 8px; font-weight: 800; font-size: 13px; color: var(--ink);
+    display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left;
+  }
+  .more-card-btn:active { background: var(--accent-soft); }
+  .more-card-btn.soon { opacity: 0.65; }
+  @media (max-width: 768px) {
+    .sidebar {
+      display: grid !important; grid-template-columns: repeat(6, 1fr) !important;
+      overflow: visible !important; padding: 6px 2px !important; gap: 0 !important;
+    }
+    .sidebar .nav-item, .sidebar .side-divider { display: none !important; }
+    #nav-home, #nav-chat, #nav-pet, #nav-shop, #nav-tg, #nav-more {
+      display: flex !important; min-width: 0 !important; width: 100% !important;
+      padding: 4px 2px !important; position: relative;
+    }
+    #nav-pet .soon-tag { position: absolute; top: 0; right: 6px; padding: 1px 4px; font-size: 9px; }
+  }
+</style>
+
+<div class="modal-bg" id="moreModal" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <h3>✨ Все разделы игры</h3>
+      <button class="pill" onclick="document.getElementById('moreModal').style.display='none'">✕</button>
+    </div>
+    <div class="more-grid">
+      <button class="more-card-btn" onclick="goTab('calendar')"><span>🎁</span>Календарь</button>
+      <button class="more-card-btn" onclick="goTab('quests')"><span>🎯</span>Задания</button>
+      <button class="more-card-btn" onclick="goTab('care')"><span>🌸</span>Забота</button>
+      <button class="more-card-btn" onclick="goTab('dates')"><span>📅</span>Даты и мечты</button>
+      <button class="more-card-btn" onclick="goTab('harmony')"><span>✨</span>Гармония</button>
+      <button class="more-card-btn" onclick="goTab('disputes')"><span>⚖️</span>Споры</button>
+      <button class="more-card-btn" onclick="goTab('pair')"><span>👥</span>Пара</button>
+      <button class="more-card-btn soon" onclick="goTab('capsule')"><span>⏳</span>Капсула</button>
+      <button class="more-card-btn soon" onclick="goTab('challenge')"><span>🔥</span>30 дней</button>
+      <button class="more-card-btn soon" onclick="goTab('detector')"><span>🤫</span>Детектор</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const sb = document.querySelector('.sidebar');
+    if (sb && !document.getElementById('nav-more')) {
+      const btn = document.createElement('button');
+      btn.className = 'nav-item';
+      btn.id = 'nav-more';
+      btn.innerHTML = '<div class="nav-left"><span>☰</span>Ещё</div>';
+      btn.onclick = () => { document.getElementById('moreModal').style.display = 'flex'; };
+      sb.appendChild(btn);
+    }
+    const origGoTab = window.goTab;
+    window.goTab = function(id) {
+      const m = document.getElementById('moreModal');
+      if (m) m.style.display = 'none';
+      origGoTab(id);
+      const moreTabs = ['calendar','quests','care','dates','harmony','disputes','pair','capsule','challenge','detector'];
+      const moreBtn = document.getElementById('nav-more');
+      if (moreBtn) moreBtn.classList.toggle('active', moreTabs.includes(id));
+    };
+  })();
+</script>
 </body>
 </html>
