@@ -1757,6 +1757,20 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
         }
       } catch (e) {}
     };
+  setTimeout(() => {
+      const inviteDuelBtn = Array.from(document.querySelectorAll('#tab-disputes button')).find(b => b.textContent.includes('Вызываю тебя на дуэль'));
+      if (inviteDuelBtn) {
+        const oldClick = inviteDuelBtn.onclick;
+        inviteDuelBtn.onclick = function() {
+          if (oldClick) oldClick.apply(this, arguments);
+          setTimeout(() => {
+            if (typeof goTab === 'function') goTab('disputes');
+            const rpsTab = Array.from(document.querySelectorAll('#tab-disputes button')).find(b => b.textContent.includes('Цу-е-фа'));
+            if (rpsTab) rpsTab.click();
+          }, 120);
+        };
+      }
+    }, 600);
     setInterval(pullFromCloud, 1500);
   })();
   function sendWheelToChat() {
