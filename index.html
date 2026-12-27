@@ -1821,6 +1821,77 @@ let lastPickedDisputeMode = 'coin';
         };
       });
     };
+  // === ОПЛАТА ЗВЁЗДАМИ TELEGRAM В МАГАЗИНЕ ===
+    const STARS_FN_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/functions/v1/stars-pay-';
+
+    function convertShopPricesToStars() {
+      document.querySelectorAll('#tab-shop button, #tab-shop .shop-card').forEach(el => {
+        if (el.innerHTML && el.innerHTML.includes('₽')) {
+          el.innerHTML = el.innerHTML.replace(/(\d+)\s*₽/g, '$1 ⭐');
+        }
+      });
+    }
+    setTimeout(convertShopPricesToStars, 500);
+    setInterval(convertShopPricesToStars, 1500);
+
+    document.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button');
+      if (!btn || !btn.closest('#tab-shop')) return;
+      const txt = (btn.textContent || '').trim();
+      const match = txt.match(/(\d+)\s*(⭐|₽)/);
+      if (!match) return;
+
+      e.preventDefault();
+      e.stopImmediatePropagation();
+
+      const starsAmount = Number(match[1]) || 25;
+      const card = btn.closest('.shop-card, div');
+      const titleEl = card?.querySelector('strong, b, .shop-title, div');
+      const itemTitle = (titleEl?.textContent || 'Набор Tenderness 🤍').trim().slice(0, 32);
+
+      const oldLabel = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = '⏳ Счёт...';
+
+      try {
+        const res = await fetch(STARS_FN_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'create_invoice',
+            title: itemTitle,
+            description: 'Покупка в игре для пары Tenderness 🤍',
+            itemId: itemTitle,
+            uid: uid,
+            stars: starsAmount
+          })
+        });
+        const data = await res.json();
+        btn.disabled = false;
+        btn.innerText = oldLabel;
+
+        if (data?.ok && data?.result && window.Telegram?.WebApp?.openInvoice) {
+          window.Telegram.WebApp.openInvoice(data.result, (status) => {
+            if (status === 'paid') {
+              if (typeof notify === 'function') notify('Оплачено! ⭐', 'Покупка «' + itemTitle + '» активирована 🤍', 'all', '🎉');
+              btn.innerText = '✅ Куплено';
+              btn.disabled = true;
+              if (itemTitle.includes('монет') || itemTitle.includes('Монет')) {
+                if (typeof harmony !== 'undefined') { harmony += starsAmount * 2; if (typeof updateUI === 'function') updateUI(); }
+              }
+              if (itemTitle.includes('Питом') || itemTitle.includes('питом') || itemTitle.includes('Котик') || itemTitle.includes('Щенок')) {
+                if (typeof petState === 'object') { petState.owned = true; safeSet('td_pet_v17', petState); pushToCloud({ sharedPet: petState }); if (typeof renderPet === 'function') renderPet(); }
+              }
+            }
+          });
+        } else {
+          if (typeof notify === 'function') notify('Ошибка счёта', data?.description || 'Открой игру внутри Telegram', 'all', '⚠️');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = oldLabel;
+      }
+    }, true);
     drawChat();
     setInterval(pullFromCloud, 1500);
   })();
