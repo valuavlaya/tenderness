@@ -1839,25 +1839,77 @@
   localStorage.setItem('td_uid', uid);
   const uname = (tg?.initDataUnsafe?.user?.first_name || 'Партнёр').trim();
 
-  const meta = () => JSON.parse(localStorage.getItem('td_meta') || '{}');
-  const setMeta = p => { const m = Object.assign(meta(), p); localStorage.setItem('td_meta', JSON.stringify(m)); return m; };
-  const msgs = () => JSON.parse(localStorage.getItem('td_msgs') || '[]');
-  const setMsgs = l => localStorage.setItem('td_msgs', JSON.stringify(l));
+  const getUser = () => { try { return JSON.parse(localStorage.getItem('td_user_v17') || 'null'); } catch (e) { return null; } };
+  const getRoom = () => ((getUser()?.partnerCode || getUser()?.code || document.getElementById('myInviteCode')?.innerText || '').trim().toUpperCase());
+  const getMyCode = () => ((getUser()?.code || document.getElementById('myInviteCode')?.innerText || '').trim().toUpperCase());
 
-  function findStore() {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i), v = localStorage.getItem(k) || '';
-      if (v.includes('LOVE-') && v.startsWith('{')) return { k, d: JSON.parse(v) };
+  function saveChatLocal() {
+    if (Array.isArray(window.chat)) {
+      localStorage.setItem('td_chat_v17', JSON.stringify(window.chat));
     }
-    return null;
   }
 
-  function myCode() {
-    if (meta().myCode) return meta().myCode;
-    const s = findStore();
-    if (s?.d?.myCode) return setMeta({ myCode: s.d.myCode }).myCode;
-    const d = document.body.innerText.match(/LOVE-\d+/)?.[0];
-    return d ? setMeta({ myCode: d }).myCode : '';
+  function restoreChatLocal() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('td_chat_v17') || '[]');
+      if (Array.isArray(saved) && saved.length && Array.isArray(window.chat)) {
+        window.chat.splice(0, window.chat.length, ...saved);
+      }
+    } catch (e) {}
+  }
+
+  function stampIds() {
+    if (!Array.isArray(window.chat)) return false;
+    let changed = false;
+    window.chat.forEach(m => {
+      if (!m._id) {
+        m._id = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        m._uid = uid;
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  let isPulling = false;
+  let lastPushedHash = '';
+
+  async function pushToCloud(extra) {
+    const room = getRoom();
+    if (!room || isPulling) return;
+    stampIds();
+    saveChatLocal();
+    const u = getUser();
+    const host = room === getMyCode();
+    const payload = Object.assign({
+      chat: Array.isArray(window.chat) ? window.chat : [],
+      joined: Boolean(u?.partnerCode),
+      hostName: host ? (u?.name || uname) : '',
+      guestName: !host ? (u?.name || uname) : '',
+      reset: false
+    }, extra || {});
+
+    const hash = JSON.stringify({ c: payload.chat, j: payload.joined, h: payload.hostName, g: payload.guestName, r: payload.reset });
+    if (!extra && hash === lastPushedHash) return;
+    lastPushedHash = hash;
+
+    try {
+      await fetch(URL, {
+        method: 'POST',
+        headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ code: room, data: payload, updated_at: new Date().toISOString() })
+      });
+    } catch (e) {}
+  }
+
+  if (typeof window.drawChat === 'function') {
+    const origDrawChat = window.drawChat;
+    window.drawChat = function() {
+      const hadNew = stampIds();
+      saveChatLocal();
+      origDrawChat.apply(this, arguments);
+      if (hadNew && !isPulling) pushToCloud();
+    };
   }
 
   function startCode() {
@@ -1865,95 +1917,84 @@
     return raw ? (raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-')) : null;
   }
 
-  function joinUI(code, name) {
-    const inp = document.querySelectorAll('#tab-pair input');
-    const btn = Array.from(document.querySelectorAll('#tab-pair button')).find(b => b.textContent.includes('Объединить'));
-    if (inp.length >= 2 && btn) { inp[0].value = code; inp[1].value = name || 'Партнёр 🤍'; btn.click(); }
-  }
-
-  function syncToNative(list) {
-    const s = findStore();
-    if (!s || !Array.isArray(list)) return;
-    const mapped = list.map(m => ({
-      id: m.id,
-      from: m.uid === uid ? 'me' : 'partner',
-      sender: m.uid === uid ? 'me' : 'partner',
-      author: m.name || 'Партнёр',
-      text: m.text,
-      msg: m.text,
-      time: m.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    }));
-    if (JSON.stringify(s.d.chat) !== JSON.stringify(mapped)) {
-      s.d.chat = mapped;
-      localStorage.setItem(s.k, JSON.stringify(s.d));
-      if (typeof window.state === 'object' && window.state) window.state.chat = mapped;
-      if (typeof window.renderChat === 'function') window.renderChat();
-      else if (typeof window.renderAll === 'function') window.renderAll();
+  function connectPair(targetCode, pName) {
+    const inpC = document.getElementById('partnerCodeInput');
+    const inpN = document.getElementById('partnerNameInput');
+    if (inpC && inpN && typeof window.linkPartner === 'function') {
+      inpC.value = targetCode;
+      inpN.value = pName || 'Любимый человек 🤍';
+      window.linkPartner();
     }
   }
 
-  async function push(room, extra) {
+  async function pullFromCloud() {
+    const room = getRoom();
+    const mc = getMyCode();
+    const u = getUser();
     if (!room) return;
-    const m = meta(), host = room === myCode();
-    const data = Object.assign({ msgs: msgs(), joined: !!m.joined, hostName: host ? uname : (m.hostName || ''), guestName: !host ? uname : (m.guestName || ''), reset: false }, extra || {});
-    try {
-      await fetch(URL, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ code: room, data, updated_at: new Date().toISOString() }) });
-    } catch (e) {}
-  }
 
-  function captureText(val) {
-    const t = (val || '').trim();
-    if (!t) return;
-    const l = msgs();
-    if (l.length && l[l.length - 1].uid === uid && l[l.length - 1].text === t && Date.now() - Number(l[l.length - 1].id.split('_')[0]) < 1500) return;
-    l.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 5), uid, name: uname, text: t, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
-    setMsgs(l);
-    syncToNative(l);
-    push(meta().roomCode || myCode());
-  }
-  function hookChat() {
-    const tab = document.getElementById('tab-chat');
-    const inp = tab?.querySelector('input');
-    if (!inp || tab.dataset.ok) return;
-    tab.dataset.ok = '1';
-    let draft = '';
-    inp.addEventListener('input', () => { if (inp.value.trim()) draft = inp.value; });
-    const sendBtn = inp.parentElement?.querySelector('button:last-of-type');
-    if (sendBtn) {
-      sendBtn.addEventListener('pointerdown', () => captureText(inp.value || draft), true);
-      sendBtn.addEventListener('click', () => { captureText(inp.value || draft); draft = ''; }, true);
-    }
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { captureText(inp.value || draft); draft = ''; } }, true);
-  }
-
-  async function sync() {
-    const mc = myCode(), m = meta(), room = m.roomCode || mc;
-    if (!room) return;
     try {
-      const rows = await (await fetch(URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } })).json();
+      const rows = await (await fetch(URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+        headers: { apikey: KEY, Authorization: 'Bearer ' + KEY }
+      })).json();
       const r = rows?.[0]?.data;
-      if (!r) return;
-      if (r.reset && m.joined) { localStorage.removeItem('td_meta'); localStorage.removeItem('td_msgs'); location.reload(); return; }
-      if (r.joined && !m.joined && room === mc) { setMeta({ joined: true, roomCode: mc }); joinUI(mc, r.guestName || 'Партнёр 🤍'); }
-      const map = new Map(msgs().map(x => [x.id, x]));
-      let added = false;
-      (r.msgs || []).forEach(x => { if (x?.id && !map.has(x.id)) { map.set(x.id, x); added = true; } });
-      const all = Array.from(map.values());
-      if (added) setMsgs(all);
-      syncToNative(all);
-      if (msgs().length > (r.msgs || []).length) await push(room);
-    } catch (e) {}
+      if (!r) {
+        if (Array.isArray(window.chat) && window.chat.length) await pushToCloud();
+        return;
+      }
+
+      if (r.reset && u?.partnerCode) {
+        localStorage.removeItem('td_user_v17');
+        localStorage.removeItem('td_chat_v17');
+        localStorage.removeItem('td_used_inv');
+        location.reload();
+        return;
+      }
+
+      if (r.joined && !u?.partnerCode && room === mc) {
+        connectPair(mc, r.guestName || 'Любимый человек 🤍');
+      }
+
+      const remoteList = Array.isArray(r.chat) ? r.chat : [];
+      if (remoteList.length && Array.isArray(window.chat)) {
+        const localMap = new Map(window.chat.map(m => [m._id, m]));
+        let updated = false;
+
+        remoteList.forEach(rm => {
+          if (!rm?._id) return;
+          const mapped = Object.assign({}, rm, { me: rm._uid === uid });
+          const ex = localMap.get(rm._id);
+          if (!ex) {
+            localMap.set(rm._id, mapped);
+            updated = true;
+          } else if (JSON.stringify(ex.reacts || []) !== JSON.stringify(mapped.reacts || []) || ex.ok !== mapped.ok) {
+            localMap.set(rm._id, mapped);
+            updated = true;
+          }
+        });
+
+        if (updated) {
+          isPulling = true;
+          const merged = Array.from(localMap.values()).sort((a, b) => Number(String(a._id).split('_')[0]) - Number(String(b._id).split('_')[0]));
+          window.chat.splice(0, window.chat.length, ...merged);
+          saveChatLocal();
+          if (typeof window.drawChat === 'function') window.drawChat();
+          setTimeout(() => { isPulling = false; }, 200);
+        }
+      }
+    } catch (e) {
+      isPulling = false;
+    }
   }
 
+  window.shareInvite = function() {
+    const code = getMyCode();
+    const link = 'https://' + 't.me/' + BOT + '/game?startapp=' + code.replace('-', '');
+    const u = 'https://' + 't.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent('Присоединяйся ко мне в игру Tenderness 14+ 🤍');
+    tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
+  };
   const shareBtn = document.querySelector('#tab-pair .btn-full');
-  if (shareBtn) {
-    shareBtn.textContent = '💌 Отправить приглашение в Telegram';
-    shareBtn.onclick = () => {
-      const link = 'https://' + 't.me/' + BOT + '/game?startapp=' + myCode().replace('-', '');
-      const u = 'https://' + 't.me/share/url?url=' + encodeURIComponent(link) + '&text=' + encodeURIComponent('Присоединяйся ко мне в игру Tenderness 14+ 🤍');
-      tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, '_blank');
-    };
-  }
+  if (shareBtn) shareBtn.textContent = '💌 Отправить приглашение в Telegram';
 
   const panel = document.querySelector('#tab-pair .panel:last-of-type');
   if (panel && !document.getElementById('resetPairBtn')) {
@@ -1963,25 +2004,28 @@
     panel.appendChild(w);
     document.getElementById('resetPairBtn').onclick = async () => {
       if (!confirm('Разорвать текущую пару?')) return;
-      await push(meta().roomCode || myCode(), { reset: true, msgs: [], joined: false });
-      localStorage.removeItem('td_meta'); localStorage.removeItem('td_msgs');
-      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if ((localStorage.getItem(k) || '').includes('LOVE-')) localStorage.removeItem(k); }
+      await pushToCloud({ reset: true, chat: [], joined: false });
+      localStorage.removeItem('td_user_v17');
+      localStorage.removeItem('td_chat_v17');
+      localStorage.removeItem('td_used_inv');
       location.reload();
     };
   }
 
+  restoreChatLocal();
+  if (typeof window.drawChat === 'function') window.drawChat();
+
   setTimeout(() => {
-    hookChat();
-    syncToNative(msgs());
-    const mc = myCode(), inv = startCode(), m = meta();
-    if (inv && inv !== mc && m.usedInv !== inv && m.roomCode !== inv) {
-      setMeta({ joined: true, roomCode: inv, usedInv: inv });
-      joinUI(inv, 'Партнёр 🤍');
-      push(inv, { joined: true, guestName: uname });
+    const mc = getMyCode(), inv = startCode(), u = getUser();
+    if (inv && inv !== mc && !u?.partnerCode && localStorage.getItem('td_used_inv') !== inv) {
+      localStorage.setItem('td_used_inv', inv);
+      connectPair(inv, 'Любимый человек 🤍');
+      pushToCloud({ joined: true, guestName: u?.name || uname });
     }
-    sync();
+    pullFromCloud();
   }, 500);
-  setInterval(() => { hookChat(); sync(); }, 2000);
+
+  setInterval(pullFromCloud, 1500);
 })();
 </script>
 </body>
