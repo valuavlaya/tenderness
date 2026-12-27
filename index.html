@@ -1803,10 +1803,11 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
     else { s2++; document.getElementById('p2Score').innerText = s2; if (s2 === 25) { awardDuelPoint(); notify('Победа!', 'Победил Партнёр 🏆', 'all', '⚡'); } }
   }
   function resetDuel() { s1 = 0; s2 = 0; document.getElementById('p1Score').innerText = 0; document.getElementById('p2Score').innerText = 0; }
-  function makeCode() {
-    return 'LOVE-' + Math.floor(100 + Math.random() * 900);
-  }
-
+    function makeCode() {
+  let c = localStorage.getItem('td_perm_code');
+  if (!c) { c = 'LOVE-' + Math.floor(100 + Math.random() * 900); localStorage.setItem('td_perm_code', c); }
+  return c;
+    }
   function uploadAvatar(e) {
     const f = e.target.files[0]; if (!f) return;
     const r = new FileReader();
