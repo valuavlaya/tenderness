@@ -1971,7 +1971,7 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
       shareBtn.onclick = function() {
         const rawCode = (window.state?.myCode || document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim().toUpperCase();
         const cleanParam = rawCode.replace('-', '');
-        const inviteLink = 'https://' + 't.me/' + BOT_USER + '?startapp=' + cleanParam;
+        const inviteLink = 'https://' + 't.me/' + BOT_USER + '/game?startapp=' + cleanParam;
         const text = 'Присоединяйся ко мне в игру Tenderness 14+ 🤍 Нажми на ссылку, и мы сразу объединимся в пару!';
         const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(inviteLink) + '&text=' + encodeURIComponent(text);
         if (window.Telegram?.WebApp?.openTelegramLink) {
