@@ -1935,14 +1935,21 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
     setTimeout(pullFromCloud, 800);
   })();
         </script>
-  <script>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
   (function() {
     const BOT_USER = 'tenderness_pair_bot';
+    if (window.Telegram?.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
+    }
 
     function extractStartCode() {
       const tgParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
-      const urlParam = new URLSearchParams(window.location.search).get('tgWebAppStartParam') || '';
-      const raw = (tgParam || urlParam).trim().toUpperCase();
+      const q = new URLSearchParams(window.location.search);
+      const urlParam = q.get('tgWebAppStartParam') || q.get('startapp') || '';
+      const hashParam = (window.location.hash.match(/tgWebAppStartParam=([^&]+)/) || [])[1] || '';
+      const raw = decodeURIComponent(tgParam || urlParam || hashParam).trim().toUpperCase();
       if (!raw) return null;
       return raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-');
     }
@@ -1961,7 +1968,7 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
       if (typeof window.saveState === 'function') window.saveState();
       if (typeof window.renderAll === 'function') window.renderAll();
       if (typeof window.notify === 'function') {
-        window.notify('Пара объединена! 💞', 'Вы автоматически подключились по приглашению ' + inviteCode, 'love', '🔗');
+        window.notify('Пара объединена! 💞', 'Вы автоматически подключились к ' + inviteCode, 'love', '🔗');
       }
     }
 
@@ -2005,8 +2012,9 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
       };
     }
 
-    setTimeout(applyAutoPair, 600);
+    setTimeout(applyAutoPair, 400);
+    setTimeout(applyAutoPair, 1200);
   })();
-  </script>
+</script>
 </body>
 </html>
