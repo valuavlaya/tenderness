@@ -1757,12 +1757,14 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
         }
       } catch (e) {}
     };
-  let lastPickedDisputeMode = 'coin';
+let lastPickedDisputeMode = 'coin';
 
     document.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn || !btn.closest('#tab-disputes')) return;
-      const t = btn.textContent || '';
+      const box = e.target.closest('#tab-disputes');
+      if (!box) return;
+      const el = e.target.closest('button, .pill, [onclick], div');
+      const t = (el?.textContent || '').trim();
+      if (t.length > 35) return;
       if (t.includes('Цу-е-фа')) lastPickedDisputeMode = 'rps';
       else if (t.includes('Баттл')) lastPickedDisputeMode = 'taps';
       else if (t.includes('Монетка')) lastPickedDisputeMode = 'coin';
@@ -1772,7 +1774,7 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       lastPickedDisputeMode = modeName;
       if (typeof goTab === 'function') goTab('disputes');
       const kw = modeName === 'rps' ? 'Цу-е-фа' : (modeName === 'taps' ? 'Баттл' : 'Монетка');
-      const subBtn = Array.from(document.querySelectorAll('#tab-disputes button')).find(b => b.textContent.includes(kw) && !b.textContent.includes('Вызываю'));
+      const subBtn = Array.from(document.querySelectorAll('#tab-disputes button, #tab-disputes .pill, #tab-disputes [onclick]')).find(b => b.textContent.includes(kw) && !b.textContent.includes('Вызываю'));
       if (subBtn) subBtn.click();
     }
 
