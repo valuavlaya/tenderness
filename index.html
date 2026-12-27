@@ -1514,6 +1514,249 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       }
     }
   setInterval(updateChatBadgeAndNotif, 800);
+  // === 1. ОНЛАЙН-СПОРЫ С ОЖИДАНИЕМ ИГРОКА ===
+    let duelState = { id: '', mode: '', p1Uid: '', p1Name: '', p1Move: '', p2Uid: '', p2Name: '', p2Move: '', taps1: 0, taps2: 0, winner: '' };
+    let shownDuelResultId = '';
+
+    function setRpsButtonsLocked(locked) {
+      const rpsBox = document.getElementById('rpsStatus')?.parentElement;
+      if (!rpsBox) return;
+      rpsBox.querySelectorAll('button').forEach(b => {
+        b.disabled = locked;
+        b.style.opacity = locked ? '0.55' : '1';
+      });
+    }
+
+    function getRpsOutcome(myMove, opMove, partnerName) {
+      if (myMove === opMove) return '🤝 Ничья! (' + myMove + ' = ' + opMove + ')';
+      const win = (myMove === '✊' && opMove === '✌️') || (myMove === '✌️' && opMove === '🖐️') || (myMove === '🖐️' && opMove === '✊');
+      return (win ? '🏆 Ты победил(а)! ' : '🤍 Победил(а) ' + partnerName + '! ') + '(' + myMove + ' против ' + opMove + ')';
+    }
+
+    function renderOnlineDuelUI() {
+      const rpsStatus = document.getElementById('rpsStatus');
+      const p1El = document.getElementById('p1Score');
+      const p2El = document.getElementById('p2Score');
+      const hL = document.getElementById('handLeft');
+      const hR = document.getElementById('handRight');
+      if (!duelState || !duelState.id) return;
+
+      if (duelState.mode === 'rps' && rpsStatus) {
+        const iAmP1 = duelState.p1Uid === uid;
+        const myMove = iAmP1 ? duelState.p1Move : duelState.p2Move;
+        const opMove = iAmP1 ? duelState.p2Move : duelState.p1Move;
+        const pName = user?.partnerName || 'Партнёр';
+
+        if (myMove && !opMove) {
+          if (hL) hL.innerText = myMove;
+          if (hR) hR.innerText = '⏳';
+          rpsStatus.innerHTML = '<strong>⏳ Ожидает игрока, пока выберет...</strong><br><span style="font-size:12px;opacity:.8">Твой выбор: ' + myMove + '</span>';
+          setRpsButtonsLocked(true);
+        } else if (!myMove && opMove) {
+          if (hL) hL.innerText = '❓';
+          if (hR) hR.innerText = '✅';
+          rpsStatus.innerHTML = '<strong>🔥 ' + pName + ' уже выбрал(а)!</strong><br><span style="font-size:12px;opacity:.8">Нажми на свой знак ниже 👇</span>';
+          setRpsButtonsLocked(false);
+        } else if (myMove && opMove && shownDuelResultId !== duelState.id + '_done') {
+          shownDuelResultId = duelState.id + '_done';
+          setRpsButtonsLocked(false);
+          if (hL && hR) {
+            hL.innerText = '✊'; hR.innerText = '✊';
+            hL.classList.remove('hand-shake-left'); hR.classList.remove('hand-shake-right');
+            void hL.offsetWidth;
+            hL.classList.add('hand-shake-left'); hR.classList.add('hand-shake-right');
+            setTimeout(() => {
+              hL.innerText = myMove;
+              hR.innerText = opMove;
+              if (typeof awardDuelPoint === 'function') awardDuelPoint();
+              rpsStatus.innerHTML = '<strong>' + getRpsOutcome(myMove, opMove, pName) + '</strong>';
+            }, 600);
+          }
+        }
+      }
+
+      if (duelState.mode === 'taps' && p1El && p2El) {
+        p1El.innerText = duelState.taps1 || 0;
+        p2El.innerText = duelState.taps2 || 0;
+        if (duelState.winner && shownDuelResultId !== duelState.id + '_win') {
+          shownDuelResultId = duelState.id + '_win';
+          if (typeof awardDuelPoint === 'function') awardDuelPoint();
+          if (typeof notify === 'function') notify('Баттл завершён!', 'Победил(а): ' + duelState.winner + ' 🏆', 'all', '⚡');
+        }
+      }
+    }
+
+    const origPlayRps = window.playRps;
+    window.playRps = function(idx) {
+      if (!user?.partnerCode) { if (origPlayRps) origPlayRps(idx); return; }
+      const signs = ['✊', '✌️', '🖐️'];
+      const mySign = signs[idx];
+      if (!duelState.id || duelState.mode !== 'rps' || (duelState.p1Move && duelState.p2Move)) {
+        duelState = { id: 'd_' + Date.now(), mode: 'rps', p1Uid: uid, p1Name: user?.name || uname, p1Move: mySign, p2Uid: '', p2Name: '', p2Move: '' };
+        } else if (duelState.p1Uid === uid) {
+        duelState.p1Move = mySign;
+      } else {
+        duelState.p2Uid = uid;
+        duelState.p2Name = user?.name || uname;
+        duelState.p2Move = mySign;
+      }
+      renderOnlineDuelUI();
+      pushToCloud({ duel: duelState });
+    };
+
+    const origTapDuel = window.tapDuel;
+    window.tapDuel = function(p) {
+      if (!user?.partnerCode) { if (origTapDuel) origTapDuel(p); return; }
+      if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
+        duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
+      }
+      if (duelState.p1Uid === uid) {
+        duelState.taps1 = (duelState.taps1 || 0) + 1;
+        if (duelState.taps1 >= 25) duelState.winner = duelState.p1Name || 'Игрок 1';
+      } else {
+        duelState.p2Uid = uid;
+        duelState.p2Name = user?.name || uname;
+        duelState.taps2 = (duelState.taps2 || 0) + 1;
+        if (duelState.taps2 >= 25) duelState.winner = duelState.p2Name || 'Партнёр';
+      }
+      renderOnlineDuelUI();
+      pushToCloud({ duel: duelState });
+    };
+
+    const origResetDuel = window.resetDuel;
+    window.resetDuel = function() {
+      if (origResetDuel) origResetDuel();
+      duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
+      pushToCloud({ duel: duelState });
+    };
+
+    // === 2. ОБЩИЕ ДАТЫ И МЕЧТЫ + ЗАЩИТА ОТ ФАРМА ===
+    if (typeof window.addWish === 'function') {
+      const origAddWish = window.addWish;
+      window.addWish = function() {
+        const before = wishBank.length;
+        origAddWish.apply(this, arguments);
+        if (wishBank.length > before) {
+          wishBank[wishBank.length - 1]._uid = uid;
+          safeSet('td_wishes', wishBank);
+          pushToCloud({ sharedWishes: wishBank, sharedDates: importantDates });
+        }
+      };
+    }
+
+    if (typeof window.addImportantDate === 'function') {
+      const origAddDate = window.addImportantDate;
+      window.addImportantDate = function() {
+        const before = importantDates.length;
+        origAddDate.apply(this, arguments);
+        if (importantDates.length > before) {
+          pushToCloud({ sharedWishes: wishBank, sharedDates: importantDates });
+        }
+      };
+    }
+
+    if (typeof window.renderDatesAndWishes === 'function') {
+      const origRenderDW = window.renderDatesAndWishes;
+      window.renderDatesAndWishes = function() {
+        origRenderDW.apply(this, arguments);
+        const rows = document.querySelectorAll('#wishesList .wish-row');
+        rows.forEach((row, i) => {
+          const w = wishBank[i];
+          const btn = row.querySelector('button');
+          if (!w || !btn) return;
+          if (w._uid === uid && !w.done) {
+            btn.innerText = '⏳ Ждёт исполнения';
+            btn.disabled = true;
+            btn.style.opacity = '0.7';
+          } else if (!w.done) {
+            const oldClick = btn.onclick;
+            btn.onclick = function() {
+              if (w.done) return;
+              if (oldClick) oldClick.apply(this, arguments);
+              pushToCloud({ sharedWishes: wishBank, sharedDates: importantDates });
+            };
+          }
+        });
+      };
+      window.renderDatesAndWishes();
+    }
+
+    // === 3. ЖИВЫЕ СТАТУСЫ + ОБЩИЙ ПИТОМЕЦ ===
+    let lastMyLiveStatus = '';
+    setInterval(() => {
+      const myLiveEl = document.getElementById('myLiveStatus') || document.querySelector('#tab-home .live-val');
+      const cur = myLiveEl?.innerText?.trim() || '';
+      if (cur && cur !== lastMyLiveStatus) {
+        lastMyLiveStatus = cur;
+        pushToCloud({ hostStatus: getRoom() === getMyCode() ? cur : undefined, guestStatus: getRoom() !== getMyCode() ? cur : undefined });
+      }
+    }, 2000);
+
+    if (typeof window.petAction === 'function') {
+      const origPetAct = window.petAction;
+      window.petAction = function() {
+        origPetAct.apply(this, arguments);
+        if (typeof petState === 'object') pushToCloud({ sharedPet: petState });
+      };
+    }
+
+    // === 4. КЛИКАБЕЛЬНАЯ ССЫЛКА В «КЛУБ ИГРЫ» ===
+    setTimeout(() => {
+      const clubCard = Array.from(document.querySelectorAll('#tab-club div, .tab-view div')).find(el => el.textContent.includes('t.me/+qUvkiuWNBRg3NTUy') && el.children.length <= 4);
+      if (clubCard && !clubCard.dataset.copyOk) {
+        clubCard.dataset.copyOk = '1';
+        clubCard.style.cursor = 'pointer';
+        clubCard.onclick = () => {
+          navigator.clipboard?.writeText('https://t.me');
+          if (typeof notify === 'function') notify('Скопировано!', 'Ссылка на клуб скопирована в буфер 📋', 'all', '💗');
+        };
+      }
+    }, 800);
+
+    // === 5. СИНХРОНИЗАЦИЯ ВСЕХ РАЗДЕЛОВ ИЗ ОБЛАКА ===
+    const prevPullAll = pullFromCloud;
+    pullFromCloud = async function() {
+      await prevPullAll.apply(this, arguments);
+      try {
+        const room = getRoom();
+        if (!room) return;
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const d = rows?.[0]?.data;
+        if (!d) return;
+
+        if (d.duel && d.duel.id && JSON.stringify(d.duel) !== JSON.stringify(duelState)) {
+          duelState = d.duel;
+          renderOnlineDuelUI();
+        }
+
+        if (Array.isArray(d.sharedWishes) && JSON.stringify(d.sharedWishes) !== JSON.stringify(wishBank)) {
+          wishBank.splice(0, wishBank.length, ...d.sharedWishes);
+          safeSet('td_wishes', wishBank);
+          if (typeof window.renderDatesAndWishes === 'function') window.renderDatesAndWishes();
+        }
+
+        if (Array.isArray(d.sharedDates) && JSON.stringify(d.sharedDates) !== JSON.stringify(importantDates)) {
+          importantDates.splice(0, importantDates.length, ...d.sharedDates);
+          safeSet('td_dates', importantDates);
+          if (typeof window.renderDatesAndWishes === 'function') window.renderDatesAndWishes();
+          if (typeof window.renderCalendar === 'function') window.renderCalendar();
+        }
+
+        const partnerLive = getRoom() === getMyCode() ? d.guestStatus : d.hostStatus;
+        const pLiveEl = document.getElementById('partnerLiveStatus') || document.querySelectorAll('#tab-home .live-val')[1];
+        if (partnerLive && pLiveEl && pLiveEl.innerText.trim() !== partnerLive) {
+          pLiveEl.innerText = partnerLive;
+        }
+
+        if (d.sharedPet && d.sharedPet.owned && typeof petState === 'object' && JSON.stringify(d.sharedPet) !== JSON.stringify(petState)) {
+          Object.assign(petState, d.sharedPet);
+          safeSet('td_pet_v17', petState);
+          if (typeof window.renderPet === 'function') window.renderPet();
+        }
+      } catch (e) {}
+    };
     setInterval(pullFromCloud, 1500);
   })();
   function sendWheelToChat() {
