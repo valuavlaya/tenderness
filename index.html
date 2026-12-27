@@ -1396,7 +1396,6 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
           await pushToCloud({ reset: true, chat: [], joined: false });
           localStorage.removeItem('td_user_v17');
           localStorage.removeItem('td_chat_v17');
-          localStorage.removeItem('td_used_inv');
           location.reload();
         };
       }
