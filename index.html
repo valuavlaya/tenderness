@@ -1935,5 +1935,78 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
     setTimeout(pullFromCloud, 800);
   })();
         </script>
+  <script>
+  (function() {
+    const BOT_USER = 'tenderness_pair_bot';
+
+    function extractStartCode() {
+      const tgParam = window.Telegram?.WebApp?.initDataUnsafe?.start_param || '';
+      const urlParam = new URLSearchParams(window.location.search).get('tgWebAppStartParam') || '';
+      const raw = (tgParam || urlParam).trim().toUpperCase();
+      if (!raw) return null;
+      return raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-');
+    }
+
+    function applyAutoPair() {
+      const inviteCode = extractStartCode();
+      if (!inviteCode || !window.state) return;
+      if (inviteCode === (window.state.myCode || '').toUpperCase()) return;
+      if (window.state.partner?.connected && window.state.partner?.code === inviteCode) return;
+
+      window.state.partner = {
+        connected: true,
+        code: inviteCode,
+        name: window.state.partner?.name || 'Любимый человек 🤍'
+      };
+      if (typeof window.saveState === 'function') window.saveState();
+      if (typeof window.renderAll === 'function') window.renderAll();
+      if (typeof window.notify === 'function') {
+        window.notify('Пара объединена! 💞', 'Вы автоматически подключились по приглашению ' + inviteCode, 'love', '🔗');
+      }
+    }
+
+    const shareBtn = document.querySelector('#tab-pair .btn-full');
+    if (shareBtn) {
+      shareBtn.textContent = '💌 Отправить приглашение в Telegram';
+      shareBtn.onclick = function() {
+        const rawCode = (window.state?.myCode || document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim().toUpperCase();
+        const cleanParam = rawCode.replace('-', '');
+        const inviteLink = 'https://' + 't.me/' + BOT_USER + '?startapp=' + cleanParam;
+        const text = 'Присоединяйся ко мне в игру Tenderness 14+ 🤍 Нажми на ссылку, и мы сразу объединимся в пару!';
+        const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(inviteLink) + '&text=' + encodeURIComponent(text);
+        if (window.Telegram?.WebApp?.openTelegramLink) {
+          window.Telegram.WebApp.openTelegramLink(tgShareUrl);
+        } else {
+          window.open(tgShareUrl, '_blank');
+        }
+      };
+    }
+
+    const pairPanel = document.querySelector('#tab-pair .panel:last-of-type');
+    if (pairPanel && !document.getElementById('resetPairBtn')) {
+      const resetWrap = document.createElement('div');
+      resetWrap.style.cssText = 'margin-top:14px; padding-top:12px; border-top:1px dashed var(--line); text-align:center;';
+      resetWrap.innerHTML = '<button id="resetPairBtn" class="pill" style="color:#b83b5e; border-color:#f3c6d3; font-size:12px;">💔 Сбросить текущую пару и создать новый код</button>';
+      pairPanel.appendChild(resetWrap);
+
+      document.getElementById('resetPairBtn').onclick = function() {
+        if (!confirm('Точно разорвать текущую пару? Вы сможете пригласить нового партнёра.')) return;
+        const newNum = Math.floor(100 + Math.random() * 900);
+        if (window.state) {
+          window.state.myCode = 'LOVE-' + newNum;
+          window.state.partner = { connected: false, code: '', name: '' };
+          window.state.chat = [];
+          if (typeof window.saveState === 'function') window.saveState();
+          if (typeof window.renderAll === 'function') window.renderAll();
+        }
+        if (typeof window.notify === 'function') {
+          window.notify('Связь сброшена', 'Ваш новый личный код: LOVE-' + newNum, 'coupon', '🔄');
+        }
+      };
+    }
+
+    setTimeout(applyAutoPair, 600);
+  })();
+  </script>
 </body>
 </html>
