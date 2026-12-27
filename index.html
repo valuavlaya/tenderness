@@ -1405,7 +1405,7 @@
       if (inv && inv !== mc && !user?.partnerCode && localStorage.getItem('td_used_inv') !== inv) {
         localStorage.setItem('td_used_inv', inv);
         connectPair(inv, 'Любимый человек 🤍');
-        pushToCloud({ joined: true, guestName: user?.name || uname });
+        setTimeout(() => pushToCloud({ joined: true, guestName: user?.name || uname }), 300);
       }
       pullFromCloud();
     }, 500);
