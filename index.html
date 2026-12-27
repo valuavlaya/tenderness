@@ -1826,122 +1826,31 @@
     };
   })();
 </script>
-  <script>
-  (function() {
-    const shareBtn = document.querySelector('#tab-pair .btn-full');
-    if (shareBtn) {
-      shareBtn.onclick = function() {
-        const code = (document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim();
-        const text = `Присоединяйся ко мне в игру Tenderness 14+ 🤍\nМой код пары: ${code}`;
-        const botUrl = 'https://' + 't.me/tenderness_pair_bot';
-const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUrl) + '&text=' + encodeURIComponent(text);
-        if (window.Telegram?.WebApp?.openTelegramLink) {
-          window.Telegram.WebApp.openTelegramLink(tgShareUrl);
-        } else {
-          window.open(tgShareUrl, '_blank');
-        }
-      };
-    }
-  })();
-  </script>
-  <script>
-  (function() {
-    const SB_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
-    const SB_KEY = 'sb_publishable_ixFcwoJf750EDKXSjZ8QIw_HqNDmdeJ';
-    const HEADERS = {
-      'apikey': SB_KEY,
-      'Authorization': 'Bearer ' + SB_KEY,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates,return=minimal'
-    };
-
-    function getActiveRoomCode() {
-      const s = window.state;
-      if (!s) return null;
-      return (s.partner && s.partner.connected && s.partner.code)
-        ? s.partner.code.trim().toUpperCase()
-        : (s.myCode || '').trim().toUpperCase();
-    }
-
-    let lastSyncedStr = '';
-    let isPulling = false;
-
-    async function pushToCloud() {
-      if (isPulling || !window.state) return;
-      const roomCode = getActiveRoomCode();
-      if (!roomCode) return;
-      const payload = {
-        chat: window.state.chat || [],
-        pet: window.state.pet || {},
-        disputes: window.state.disputes || [],
-        quests: window.state.quests || [],
-        lastSender: window.state.me?.name || 'Партнёр',
-        ts: Date.now()
-      };
-      const str = JSON.stringify({ chat: payload.chat, pet: payload.pet, disputes: payload.disputes });
-      if (str === lastSyncedStr) return;
-      lastSyncedStr = str;
-      try {
-        await fetch(SB_URL, {
-          method: 'POST',
-          headers: HEADERS,
-          body: JSON.stringify({ code: roomCode, data: payload, updated_at: new Date().toISOString() })
-        });
-      } catch (e) {}
-    }
-
-    async function pullFromCloud() {
-      if (!window.state) return;
-      const roomCode = getActiveRoomCode();
-      if (!roomCode) return;
-      try {
-        const res = await fetch(SB_URL + '?code=eq.' + encodeURIComponent(roomCode) + '&select=data', {
-          headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
-        });
-        const rows = await res.json();
-        if (!Array.isArray(rows) || !rows.length || !rows[0].data) return;
-        const remote = rows[0].data;
-        const remoteStr = JSON.stringify({ chat: remote.chat || [], pet: remote.pet || {}, disputes: remote.disputes || [] });
-        if (remoteStr === lastSyncedStr) return;
-
-        isPulling = true;
-        lastSyncedStr = remoteStr;
-        if (Array.isArray(remote.chat) && remote.chat.length >= (window.state.chat?.length || 0)) {
-          window.state.chat = remote.chat;
-        }
-        if (remote.pet && remote.pet.name) {
-          window.state.pet = Object.assign({}, window.state.pet, remote.pet);
-        }
-        if (Array.isArray(remote.disputes)) {
-          window.state.disputes = remote.disputes;
-        }
-        if (typeof window.saveState === 'function') window.saveState();
-        if (typeof window.renderAll === 'function') window.renderAll();
-        setTimeout(() => { isPulling = false; }, 300);
-      } catch (e) {
-        isPulling = false;
-      }
-    }
-
-    const origSave = window.saveState;
-    if (typeof origSave === 'function') {
-      window.saveState = function() {
-        origSave.apply(this, arguments);
-        if (!isPulling) pushToCloud();
-      };
-    }
-
-    setInterval(pullFromCloud, 2500);
-    setTimeout(pullFromCloud, 800);
-  })();
-        </script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
   (function() {
     const BOT_USER = 'tenderness_pair_bot';
+    const SB_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
+    const SB_KEY = 'sb_publishable_ixFcwoJf750EDKXSjZ8QIw_HqNDmdeJ';
+
     if (window.Telegram?.WebApp) {
       window.Telegram.WebApp.ready();
       window.Telegram.WebApp.expand();
+    }
+
+    function findStorageKey() {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        const v = localStorage.getItem(k) || '';
+        if (v.includes('LOVE-')) return k;
+      }
+      return null;
+    }
+
+    function getGameData() {
+      const k = findStorageKey();
+      if (!k) return null;
+      try { return { key: k, data: JSON.parse(localStorage.getItem(k)) }; } catch (e) { return null; }
     }
 
     function extractStartCode() {
@@ -1954,29 +1863,95 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
       return raw.startsWith('LOVE-') ? raw : raw.replace(/^LOVE/, 'LOVE-');
     }
 
-    function applyAutoPair() {
-      const inviteCode = extractStartCode();
-      if (!inviteCode || !window.state) return;
-      if (inviteCode === (window.state.myCode || '').toUpperCase()) return;
-      if (window.state.partner?.connected && window.state.partner?.code === inviteCode) return;
-
-      window.state.partner = {
-        connected: true,
-        code: inviteCode,
-        name: window.state.partner?.name || 'Любимый человек 🤍'
-      };
-      if (typeof window.saveState === 'function') window.saveState();
-      if (typeof window.renderAll === 'function') window.renderAll();
-      if (typeof window.notify === 'function') {
-        window.notify('Пара объединена! 💞', 'Вы автоматически подключились к ' + inviteCode, 'love', '🔗');
+    function connectViaUI(targetCode, partnerName) {
+      const myCode = (document.getElementById('myPairCode')?.textContent || '').trim().toUpperCase();
+      if (!targetCode || targetCode === myCode) return false;
+      const inputs = document.querySelectorAll('#tab-pair input');
+      const btns = Array.from(document.querySelectorAll('#tab-pair button'));
+      const joinBtn = btns.find(b => b.textContent.includes('Объединить'));
+      if (inputs.length >= 2 && joinBtn) {
+        inputs[0].value = targetCode;
+        inputs[1].value = partnerName || 'Любимый человек 🤍';
+        joinBtn.click();
+        return true;
       }
+      return false;
+    }
+
+    function getRoomCode() {
+      const store = getGameData();
+      const d = store?.data || {};
+      const myCode = (d.myCode || document.getElementById('myPairCode')?.textContent || '').trim().toUpperCase();
+      const pCode = (d.partner?.code || '').trim().toUpperCase();
+      return (d.partner?.connected && pCode) ? pCode : myCode;
+    }
+
+    let lastHash = '';
+    async function syncLoop() {
+      const store = getGameData();
+      if (!store) return;
+      const d = store.data;
+      const myCode = (d.myCode || document.getElementById('myPairCode')?.textContent || '').trim().toUpperCase();
+      const roomCode = getRoomCode();
+      if (!roomCode) return;
+
+      try {
+        const res = await fetch(SB_URL + '?code=eq.' + encodeURIComponent(roomCode) + '&select=data', {
+          headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
+        });
+        const rows = await res.json();
+        const remote = (Array.isArray(rows) && rows[0]?.data) ? rows[0].data : null;
+
+        if (remote) {
+          if (!d.partner?.connected && remote.guestCode && remote.guestCode !== myCode) {
+            connectViaUI(remote.guestCode, remote.guestName || 'Любимый человек 🤍');
+            return;
+          }
+          let changed = false;
+          if (Array.isArray(remote.chat) && remote.chat.length > (d.chat?.length || 0)) {
+            d.chat = remote.chat;
+            changed = true;
+          }
+          if (remote.pet && JSON.stringify(remote.pet) !== JSON.stringify(d.pet)) {
+            d.pet = Object.assign({}, d.pet, remote.pet);
+            changed = true;
+          }
+          if (changed) {
+            localStorage.setItem(store.key, JSON.stringify(d));
+            location.reload();
+            return;
+          }
+        }
+
+        const payload = {
+          chat: d.chat || [],
+          pet: d.pet || {},
+          guestCode: d.partner?.connected ? myCode : (remote?.guestCode || ''),
+          guestName: d.me?.name || 'Любимый человек 🤍',
+          ts: Date.now()
+        };
+        const h = JSON.stringify({ c: payload.chat.length, p: payload.pet, g: payload.guestCode });
+        if (h !== lastHash) {
+          lastHash = h;
+          await fetch(SB_URL, {
+            method: 'POST',
+            headers: {
+              'apikey': SB_KEY,
+              'Authorization': 'Bearer ' + SB_KEY,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=minimal'
+            },
+            body: JSON.stringify({ code: roomCode, data: payload, updated_at: new Date().toISOString() })
+          });
+        }
+      } catch (e) {}
     }
 
     const shareBtn = document.querySelector('#tab-pair .btn-full');
     if (shareBtn) {
       shareBtn.textContent = '💌 Отправить приглашение в Telegram';
       shareBtn.onclick = function() {
-        const rawCode = (window.state?.myCode || document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim().toUpperCase();
+        const rawCode = (document.getElementById('myPairCode')?.textContent || 'LOVE-610').trim().toUpperCase();
         const cleanParam = rawCode.replace('-', '');
         const inviteLink = 'https://' + 't.me/' + BOT_USER + '/game?startapp=' + cleanParam;
         const text = 'Присоединяйся ко мне в игру Tenderness 14+ 🤍 Нажми на ссылку, и мы сразу объединимся в пару!';
@@ -1998,22 +1973,28 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
 
       document.getElementById('resetPairBtn').onclick = function() {
         if (!confirm('Точно разорвать текущую пару? Вы сможете пригласить нового партнёра.')) return;
-        const newNum = Math.floor(100 + Math.random() * 900);
-        if (window.state) {
-          window.state.myCode = 'LOVE-' + newNum;
-          window.state.partner = { connected: false, code: '', name: '' };
-          window.state.chat = [];
-          if (typeof window.saveState === 'function') window.saveState();
-          if (typeof window.renderAll === 'function') window.renderAll();
-        }
-        if (typeof window.notify === 'function') {
-          window.notify('Связь сброшена', 'Ваш новый личный код: LOVE-' + newNum, 'coupon', '🔄');
+        const store = getGameData();
+        if (store) {
+          const newNum = Math.floor(100 + Math.random() * 900);
+          store.data.myCode = 'LOVE-' + newNum;
+          store.data.partner = { connected: false, code: '', name: '' };
+          store.data.chat = [];
+          localStorage.setItem(store.key, JSON.stringify(store.data));
+          location.reload();
         }
       };
     }
 
-    setTimeout(applyAutoPair, 400);
-    setTimeout(applyAutoPair, 1200);
+    setTimeout(() => {
+      const inviteCode = extractStartCode();
+      const store = getGameData();
+      if (inviteCode && !store?.data?.partner?.connected) {
+        connectViaUI(inviteCode, 'Любимый человек 🤍');
+      }
+      syncLoop();
+    }, 700);
+
+    setInterval(syncLoop, 3000);
   })();
 </script>
 </body>
