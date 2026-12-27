@@ -1262,6 +1262,7 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
 
     let isPulling = false;
     let lastPushedHash = '';
+    let cloudMeta = { hostUid: '', guestUid: '', hostName: '', guestName: '' };
 
     async function pushToCloud(extra) {
       const room = getRoom();
@@ -1269,15 +1270,26 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
       stampIds();
       saveChatLocal();
       const host = room === getMyCode();
+      const lastMsg = Array.isArray(chat) && chat.length ? chat[chat.length - 1] : null;
+      const lastText = lastMsg
+        ? (lastMsg.type === 'txt' ? lastMsg.text : (lastMsg.type === 'sticker' ? 'Отправил(а) милый стикер ✨' : (lastMsg.type === 'duel' ? 'Вызывает тебя на батл! ⚔️' : 'Отправил(а) купон заботы! 💌')))
+        : '';
+
       const payload = Object.assign({
         chat: chat,
         joined: Boolean(user?.partnerCode),
-        hostName: host ? (user?.name || uname) : '',
-        guestName: !host ? (user?.name || uname) : '',
+        hostName: host ? (user?.name || uname) : cloudMeta.hostName,
+        guestName: !host ? (user?.name || uname) : cloudMeta.guestName,
+        hostUid: host ? uid : cloudMeta.hostUid,
+        guestUid: !host ? uid : cloudMeta.guestUid,
+        lastMsgId: lastMsg?._id || '',
+        lastSenderUid: lastMsg?._uid || '',
+        lastSenderName: user?.name || uname,
+        lastText: lastText,
         reset: false
       }, extra || {});
 
-      const hash = JSON.stringify({ c: payload.chat, j: payload.joined, h: payload.hostName, g: payload.guestName, r: payload.reset });
+      const hash = JSON.stringify({ c: payload.chat, j: payload.joined, h: payload.hostUid, g: payload.guestUid, r: payload.reset });
       if (!extra && hash === lastPushedHash) return;
       lastPushedHash = hash;
 
@@ -1328,6 +1340,7 @@ const getRoom = () => ((user?.partnerCode || getMyCode()).trim().toUpperCase());
           headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
         })).json();
         const r = rows?.[0]?.data;
+        if (r) cloudMeta = { hostUid: r.hostUid || cloudMeta.hostUid, guestUid: r.guestUid || cloudMeta.guestUid, hostName: r.hostName || cloudMeta.hostName, guestName: r.guestName || cloudMeta.guestName };
         if (!r) {
           if (chat.length > 1) await pushToCloud();
           return;
