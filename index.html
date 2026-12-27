@@ -1844,5 +1844,96 @@ const tgShareUrl = 'https://' + 't.me/share/url?url=' + encodeURIComponent(botUr
     }
   })();
   </script>
+  <script>
+  (function() {
+    const SB_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/rest/v1/pairs';
+    const SB_KEY = 'sb_publishable_ixFcwoJf750EDKXSjZ8QIw_HqNDmdeJ';
+    const HEADERS = {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': 'resolution=merge-duplicates,return=minimal'
+    };
+
+    function getActiveRoomCode() {
+      const s = window.state;
+      if (!s) return null;
+      return (s.partner && s.partner.connected && s.partner.code)
+        ? s.partner.code.trim().toUpperCase()
+        : (s.myCode || '').trim().toUpperCase();
+    }
+
+    let lastSyncedStr = '';
+    let isPulling = false;
+
+    async function pushToCloud() {
+      if (isPulling || !window.state) return;
+      const roomCode = getActiveRoomCode();
+      if (!roomCode) return;
+      const payload = {
+        chat: window.state.chat || [],
+        pet: window.state.pet || {},
+        disputes: window.state.disputes || [],
+        quests: window.state.quests || [],
+        lastSender: window.state.me?.name || 'Партнёр',
+        ts: Date.now()
+      };
+      const str = JSON.stringify({ chat: payload.chat, pet: payload.pet, disputes: payload.disputes });
+      if (str === lastSyncedStr) return;
+      lastSyncedStr = str;
+      try {
+        await fetch(SB_URL, {
+          method: 'POST',
+          headers: HEADERS,
+          body: JSON.stringify({ code: roomCode, data: payload, updated_at: new Date().toISOString() })
+        });
+      } catch (e) {}
+    }
+
+    async function pullFromCloud() {
+      if (!window.state) return;
+      const roomCode = getActiveRoomCode();
+      if (!roomCode) return;
+      try {
+        const res = await fetch(SB_URL + '?code=eq.' + encodeURIComponent(roomCode) + '&select=data', {
+          headers: { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }
+        });
+        const rows = await res.json();
+        if (!Array.isArray(rows) || !rows.length || !rows[0].data) return;
+        const remote = rows[0].data;
+        const remoteStr = JSON.stringify({ chat: remote.chat || [], pet: remote.pet || {}, disputes: remote.disputes || [] });
+        if (remoteStr === lastSyncedStr) return;
+
+        isPulling = true;
+        lastSyncedStr = remoteStr;
+        if (Array.isArray(remote.chat) && remote.chat.length >= (window.state.chat?.length || 0)) {
+          window.state.chat = remote.chat;
+        }
+        if (remote.pet && remote.pet.name) {
+          window.state.pet = Object.assign({}, window.state.pet, remote.pet);
+        }
+        if (Array.isArray(remote.disputes)) {
+          window.state.disputes = remote.disputes;
+        }
+        if (typeof window.saveState === 'function') window.saveState();
+        if (typeof window.renderAll === 'function') window.renderAll();
+        setTimeout(() => { isPulling = false; }, 300);
+      } catch (e) {
+        isPulling = false;
+      }
+    }
+
+    const origSave = window.saveState;
+    if (typeof origSave === 'function') {
+      window.saveState = function() {
+        origSave.apply(this, arguments);
+        if (!isPulling) pushToCloud();
+      };
+    }
+
+    setInterval(pullFromCloud, 2500);
+    setTimeout(pullFromCloud, 800);
+  })();
+        </script>
 </body>
 </html>
