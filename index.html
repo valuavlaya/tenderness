@@ -1951,7 +1951,7 @@
     if (shareBtn) {
       shareBtn.textContent = '💌 Отправить приглашение в Telegram';
       shareBtn.onclick = function() {
-        const rawCode = (document.querySelector('#tab-pair')?.innerText.match(/LOVE-\d+/)?.[0] || '').trim().toUpperCase();
+        const rawCode = (document.body.innerText.match(/LOVE-\d+/)?.[0] || '').trim().toUpperCase();
         const cleanParam = rawCode.replace('-', '');
         const inviteLink = 'https://' + 't.me/' + BOT_USER + '/game?startapp=' + cleanParam;
         const text = 'Присоединяйся ко мне в игру Tenderness 14+ 🤍 Нажми на ссылку, и мы сразу объединимся в пару!';
