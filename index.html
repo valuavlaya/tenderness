@@ -1604,75 +1604,7 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       pushToCloud({ duel: duelState });
     };
 
-let tapSyncTimer = null;
-    async function sendFastDuelOnly() {
-      const room = getRoom();
-      if (!room) return;
-      try {
-        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
-        })).json();
-        const cur = rows?.[0]?.data || {};
-        cur.duel = duelState;
-        await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room), {
-          method: 'PATCH',
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: cur })
-        });
-      } catch (e) {}
-    }
 
-    function scheduleTapSync() {
-      if (duelState.winner) {
-        clearTimeout(tapSyncTimer);
-        tapSyncTimer = null;
-        sendFastDuelOnly();
-        return;
-      }
-      if (tapSyncTimer) return;
-      tapSyncTimer = setTimeout(() => {
-        tapSyncTimer = null;
-        sendFastDuelOnly();
-      }, 450);
-    }
-
-    // Быстрое обновление счёта (раз в 0.5 сек) без перерисовки чата
-    setInterval(async () => {
-      const dispTab = document.getElementById('tab-disputes');
-      if (!dispTab || dispTab.offsetParent === null) return;
-      const room = getRoom();
-      if (!room) return;
-      try {
-        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
-        })).json();
-        const remoteDuel = rows?.[0]?.data?.duel;
-        if (remoteDuel && remoteDuel.id && JSON.stringify(remoteDuel) !== JSON.stringify(duelState)) {
-          duelState = remoteDuel;
-          renderOnlineDuelUI();
-        }
-      } catch (e) {}
-    }, 500);
-
-const myTabId = 'tab_' + Math.random().toString(36).slice(2, 9);
-
-    setTimeout(() => {
-      document.querySelectorAll('#tab-disputes button').forEach(b => {
-        if ((b.getAttribute('onclick') || '').includes('tapDuel')) {
-          b.style.touchAction = 'manipulation';
-          b.style.userSelect = 'none';
-          const pNum = (b.getAttribute('onclick') || '').includes('2') ? 2 : 1;
-          b.onpointerdown = (ev) => {
-            ev.preventDefault();
-            window.tapDuel(pNum);
-          };
-let tapSyncTimer = null;
-    let isSendingDuel = false;
-
-    async function sendFastDuelOnly() {
-      const room = getRoom();
-      if (!room || isSendingDuel) return;
-      isSendingDuel = true;
 let tapSyncTimer = null;
     let isSendingDuel = false;
 
