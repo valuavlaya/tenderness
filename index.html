@@ -2132,6 +2132,19 @@ document.addEventListener('click', (e) => {
         });
       }
     }, 1200);
+  // Отключаем кэш на телефоне (мгновенные СМС и баттлы без перезагрузки)
+    const origFetch = window.fetch;
+    window.fetch = function(url, opts = {}) {
+      if (typeof url === 'string' && url.includes('supabase.co') && (!opts.method || opts.method === 'GET')) {
+        const sep = url.includes('?') ? '&' : '?';
+        url = url + sep + '_nc=' + Date.now();
+        opts = { ...opts, cache: 'no-store' };
+      }
+      return origFetch.call(this, url, opts);
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && localStorage.getItem('td_unlinked') !== '1') pullFromCloud();
+    });
   })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
