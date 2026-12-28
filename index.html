@@ -1604,134 +1604,123 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       pushToCloud({ duel: duelState });
     };
 
-
-let tapSyncTimer = null;
-    let isSendingDuel = false;
-
-    async function sendFastDuelOnly() {
-      const room = getRoom();
-      if (!room || isSendingDuel) return;
-      isSendingDuel = true;
-      try {
-        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
-        })).json();
-        const cur = rows?.[0]?.data || {};
-        const srvDuel = cur.duel || {};
-        if (srvDuel.id === duelState.id) {
-          duelState.taps1 = Math.max(duelState.taps1 || 0, srvDuel.taps1 || 0);
-          duelState.taps2 = Math.max(duelState.taps2 || 0, srvDuel.taps2 || 0);
-          if (!duelState.winner && srvDuel.winner) duelState.winner = srvDuel.winner;
+// === 🎲 КУБИКИ СУДЬБЫ (ВМЕСТО БАТТЛА ТАПОВ) ===
+    function setupDiceTab() {
+      document.querySelectorAll('#tab-disputes *').forEach(el => {
+        if (el.children.length === 0 && (el.textContent || '').includes('Баттл тапов')) {
+          el.textContent = el.textContent.replace('Баттл тапов', 'Кубики 🎲').replace('⚡', '🎲');
         }
-        cur.duel = duelState;
-        await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room), {
-          method: 'PATCH',
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: cur })
-        });
-      } catch (e) {}
-      isSendingDuel = false;
+      });
+      const p1El = document.getElementById('p1Score');
+      const tapZone = p1El?.closest('.card, div[id*="tap"], div[class*="panel"]') || p1El?.parentElement?.parentElement;
+      if (tapZone && !document.getElementById('diceArenaBox')) {
+        tapZone.innerHTML = `
+          <div id="diceArenaBox" style="text-align:center;padding:10px 4px;">
+            <div style="font-weight:700;font-size:16px;margin-bottom:6px;color:#333;">🎲 Кубики судьбы</div>
+            <div id="diceStatusText" style="font-size:13px;color:#666;margin-bottom:14px;">Каждый бросает кубик 1 раз — у кого больше, тот победил!</div>
+            <div style="display:flex;justify-content:space-around;align-items:center;margin-bottom:14px;gap:10px;">
+              <div style="flex:1;background:#fff0f3;border-radius:16px;padding:12px;">
+                <div id="diceP1Name" style="font-size:12px;color:#888;margin-bottom:4px;">Игрок 1</div>
+                <div id="diceP1Val" style="font-size:32px;font-weight:800;color:#e87a90;">❔</div>
+              </div>
+              <div style="font-weight:800;color:#ccc;font-size:18px;">VS</div>
+              <div style="flex:1;background:#f4f6ff;border-radius:16px;padding:12px;">
+                <div id="diceP2Name" style="font-size:12px;color:#888;margin-bottom:4px;">Игрок 2</div>
+                <div id="diceP2Val" style="font-size:32px;font-weight:800;color:#6c7ae0;">❔</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button id="btnRollDice" style="flex:2;padding:12px;border:none;border-radius:14px;background:#e87a90;color:#fff;font-weight:700;font-size:15px;cursor:pointer;">🎲 Бросить кубик</button>
+              <button id="btnResetDice" style="flex:1;padding:12px;border:none;border-radius:14px;background:#f2f2f2;color:#555;font-weight:600;font-size:13px;cursor:pointer;">Заново</button>
+            </div>
+          </div>`;
+        document.getElementById('btnRollDice').onclick = window.rollOnlineDice;
+        document.getElementById('btnResetDice').onclick = window.resetOnlineDice;
+      }
+      renderDiceUI();
     }
 
-    function scheduleTapSync() {
-      if (duelState.winner) {
-        clearTimeout(tapSyncTimer);
-        tapSyncTimer = null;
-        sendFastDuelOnly();
+    function renderDiceUI() {
+      const box = document.getElementById('diceArenaBox');
+      if (!box) return;
+      const d = (duelState && duelState.mode === 'dice') ? duelState : {};
+      const diceFaces = ['', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣'];
+      const p1NameEl = document.getElementById('diceP1Name');
+      const p2NameEl = document.getElementById('diceP2Name');
+      const p1ValEl = document.getElementById('diceP1Val');
+      const p2ValEl = document.getElementById('diceP2Val');
+      const stEl = document.getElementById('diceStatusText');
+      const rollBtn = document.getElementById('btnRollDice');
+
+      if (p1NameEl) p1NameEl.innerText = d.p1Name || user?.name || 'Игрок 1';
+      if (p2NameEl) p2NameEl.innerText = d.p2Name || user?.partnerName || 'Игрок 2';
+
+      const bothDone = Boolean(d.r1 && d.r2);
+      const iRolled = (d.p1Uid === uid && d.r1) || (d.p2Uid === uid && d.r2);
+
+      if (p1ValEl) p1ValEl.innerText = d.r1 ? ((bothDone || d.p1Uid === uid) ? diceFaces[d.r1] : '🎲') : '❔';
+      if (p2ValEl) p2ValEl.innerText = d.r2 ? ((bothDone || d.p2Uid === uid) ? diceFaces[d.r2] : '🎲') : '❔';
+
+      if (rollBtn) {
+        rollBtn.disabled = Boolean(iRolled && !bothDone);
+        rollBtn.style.opacity = rollBtn.disabled ? '0.5' : '1';
+        rollBtn.innerText = bothDone ? '🎲 Новый бросок' : (iRolled ? '⏳ Ждём партнёра...' : '🎲 Бросить кубик');
+      }
+
+      if (stEl) {
+        if (bothDone) {
+          if (d.r1 > d.r2) stEl.innerHTML = '🏆 Победитель: <b>' + (d.p1Name || 'Игрок 1') + '</b> (' + d.r1 + ' против ' + d.r2 + ')!';
+          else if (d.r2 > d.r1) stEl.innerHTML = '🏆 Победитель: <b>' + (d.p2Name || 'Игрок 2') + '</b> (' + d.r2 + ' против ' + d.r1 + ')!';
+          else stEl.innerHTML = '🤝 Ничья (' + d.r1 + ' : ' + d.r2 + ')! Бросайте ещё раз!';
+        } else if (iRolled) {
+          stEl.innerText = 'Ты бросил(а) кубик! Ждём бросок партнёра...';
+        } else if (d.r1 || d.r2) {
+          stEl.innerText = 'Партнёр уже бросил кубик! Твой ход 🎲';
+        } else {
+          stEl.innerText = 'Каждый бросает кубик 1 раз — у кого больше, тот победил!';
+        }
+      }
+    }
+
+    window.rollOnlineDice = function() {
+      const roll = Math.floor(Math.random() * 6) + 1;
+      if (!user?.partnerCode) {
+        const botRoll = Math.floor(Math.random() * 6) + 1;
+        duelState = { id: 'dice_' + Date.now(), mode: 'dice', p1Uid: uid, p1Name: user?.name || 'Ты', r1: roll, p2Uid: 'bot', p2Name: 'Бот', r2: botRoll };
+        renderDiceUI();
         return;
       }
-      if (tapSyncTimer) return;
-      tapSyncTimer = setTimeout(() => {
-        tapSyncTimer = null;
-        sendFastDuelOnly();
-      }, 400);
-    }
-
-    function refreshTapButtonsUI() {
-      const iAmHost = getRoom() === getMyCode();
-      const myName = user?.name || 'Ты';
-      const pName = user?.partnerName || 'Партнёр';
-      document.querySelectorAll('#tab-disputes button').forEach(b => {
-        const oc = (b.getAttribute('onclick') || '') + (b.dataset.tapRole || '');
-        if (!oc.includes('tapDuel') && !b.dataset.tapRole) return;
-        const isBtn1 = oc.includes('1');
-        b.dataset.tapRole = isBtn1 ? 'tapDuel1' : 'tapDuel2';
-        b.removeAttribute('onclick');
-        const isMine = !user?.partnerCode || (iAmHost ? isBtn1 : !isBtn1);
-        b.disabled = !isMine;
-        b.style.touchAction = 'manipulation';
-        b.style.userSelect = 'none';
-        b.style.opacity = isMine ? '1' : '0.35';
-        b.style.pointerEvents = isMine ? 'auto' : 'none';
-        b.innerText = isBtn1 ? ('⚡ ' + (iAmHost ? myName : pName)) : ('⚡ ' + (iAmHost ? pName : myName));
-        b.onpointerdown = (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (isMine) window.tapDuel(isBtn1 ? 1 : 2);
-        };
-      });
-    }
-    setTimeout(refreshTapButtonsUI, 400);
-    setInterval(refreshTapButtonsUI, 1000);
-
-    setInterval(async () => {
-      const dispTab = document.getElementById('tab-disputes');
-      if (!dispTab || dispTab.offsetParent === null || isSendingDuel) return;
-      const room = getRoom();
-      if (!room) return;
-      try {
-        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
-          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
-        })).json();
-        const r = rows?.[0]?.data?.duel;
-        if (!r || !r.id) return;
-        if (r.id !== duelState.id) {
-          duelState = r;
-        } else {
-          duelState.taps1 = Math.max(duelState.taps1 || 0, r.taps1 || 0);
-          duelState.taps2 = Math.max(duelState.taps2 || 0, r.taps2 || 0);
-          if (!duelState.winner && r.winner) duelState.winner = r.winner;
-        }
-        renderOnlineDuelUI();
-      } catch (e) {}
-    }, 650);
-
-    window.tapDuel = function(p) {
-      const iAmHost = getRoom() === getMyCode();
-      if (user?.partnerCode) {
-        if (iAmHost && p !== 1) return;
-        if (!iAmHost && p !== 2) return;
-      }
-      if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
-        duelState = { id: 't_' + Date.now(), mode: 'taps', taps1: 0, taps2: 0, winner: '' };
-      }
-      if (!user?.partnerCode) {
-        if (p === 1) duelState.taps1 = (duelState.taps1 || 0) + 1;
-        else duelState.taps2 = (duelState.taps2 || 0) + 1;
-        if (duelState.taps1 >= 25) duelState.winner = 'Игрок 1';
-        if (duelState.taps2 >= 25) duelState.winner = 'Игрок 2';
-      } else if (iAmHost) {
-        duelState.taps1 = (duelState.taps1 || 0) + 1;
-        if (duelState.taps1 >= 25) duelState.winner = user?.name || 'Игрок 1';
+      if (!duelState.id || duelState.mode !== 'dice' || (duelState.r1 && duelState.r2)) {
+        duelState = { id: 'dice_' + Date.now(), mode: 'dice', p1Uid: uid, p1Name: user?.name || uname, r1: roll, p2Uid: '', p2Name: user?.partnerName || 'Партнёр', r2: 0 };
+      } else if (duelState.p1Uid === uid) {
+        duelState.r1 = roll;
       } else {
-        duelState.taps2 = (duelState.taps2 || 0) + 1;
-        if (duelState.taps2 >= 25) duelState.winner = user?.name || 'Игрок 2';
+        duelState.p2Uid = uid;
+        duelState.p2Name = user?.name || uname;
+        duelState.r2 = roll;
       }
-      const p1El = document.getElementById('p1Score');
-      const p2El = document.getElementById('p2Score');
-      if (p1El) p1El.innerText = duelState.taps1 || 0;
-      if (p2El) p2El.innerText = duelState.taps2 || 0;
-      if (duelState.winner) renderOnlineDuelUI();
-      if (user?.partnerCode) scheduleTapSync();
+      renderDiceUI();
+      pushToCloud({ duel: duelState });
+      if (duelState.r1 && duelState.r2 && typeof chat !== 'undefined') {
+        const winTxt = duelState.r1 > duelState.r2 ? ('Победил(а) ' + duelState.p1Name) : (duelState.r2 > duelState.r1 ? ('Победил(а) ' + duelState.p2Name) : 'Ничья');
+        chat.push({ type: 'txt', me: true, text: '🎲 Кубики судьбы: ' + duelState.p1Name + ' (' + duelState.r1 + ') vs ' + duelState.p2Name + ' (' + duelState.r2 + ') — ' + winTxt + '!' });
+        if (typeof drawChat === 'function') drawChat();
+      }
     };
 
-    const origResetDuel = window.resetDuel;
-    window.resetDuel = function() {
-      if (origResetDuel) origResetDuel();
-      duelState = { id: 't_' + Date.now(), mode: 'taps', taps1: 0, taps2: 0, winner: '' };
-      sendFastDuelOnly();
+    window.resetOnlineDice = function() {
+      duelState = { id: 'dice_' + Date.now(), mode: 'dice', p1Uid: '', p1Name: '', r1: 0, p2Uid: '', p2Name: '', r2: 0 };
+      renderDiceUI();
+      if (user?.partnerCode) pushToCloud({ duel: duelState });
     };
 
+    const origRenderOnlineDuelForDice = renderOnlineDuelUI;
+    renderOnlineDuelUI = function() {
+      origRenderOnlineDuelForDice.apply(this, arguments);
+      setupDiceTab();
+    };
+    setTimeout(setupDiceTab, 400);
+  
     // Умная «Монетка судьбы»: берёт точный результат после вращения и оба варианта
     document.addEventListener('click', (e) => {
       const box = e.target.closest('#tab-disputes');
