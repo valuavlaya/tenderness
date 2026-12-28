@@ -2124,6 +2124,7 @@ document.addEventListener('click', (e) => {
       pullFromCloud();
       applyPartnerNameEverywhere();
     }, 1200);
+  })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
     chat.push({ type: 'txt', me: true, text: '🌸 Выпало в Колесе заботы: ' + lastWheelIdea, reacts: [] });
