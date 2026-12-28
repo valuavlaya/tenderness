@@ -1877,16 +1877,16 @@ let lastPickedDisputeMode = 'coin';
 
     function detectDisputeNow() {
       const rpsEl = document.getElementById('rpsStatus');
-      const tapEl = document.getElementById('p1Score');
+      const diceEl = document.getElementById('diceArenaBox');
       if (rpsEl && rpsEl.offsetParent !== null) return 'rps';
-      if (tapEl && tapEl.offsetParent !== null) return 'taps';
+      if (diceEl && diceEl.offsetParent !== null) return 'dice';
       return lastPickedDisputeMode || 'coin';
     }
 
     function openDisputeSubTab(modeName) {
       lastPickedDisputeMode = modeName;
       if (typeof goTab === 'function') goTab('disputes');
-      const kw = modeName === 'rps' ? 'Цу-е-фа' : (modeName === 'taps' ? 'Баттл' : 'Монетка');
+      const kw = modeName === 'rps' ? 'Цу-е-фа' : ((modeName === 'dice' || modeName === 'taps') ? 'Кубики' : 'Монетка');
       const candidates = Array.from(document.querySelectorAll('#tab-disputes *')).filter(el => el.children.length === 0 && (el.textContent || '').trim().includes(kw) && !(el.textContent || '').includes('Вызываю'));
       if (candidates[0]) {
         candidates[0].click();
@@ -1904,7 +1904,7 @@ let lastPickedDisputeMode = 'coin';
         setTimeout(() => {
           const lastM = chat[chat.length - 1];
           if (lastM && lastM.type === 'duel') {
-            const label = picked === 'rps' ? 'Цу-е-фа ✌️' : (picked === 'taps' ? 'Баттл тапов ⚡' : 'Монетку судьбы 🪙');
+            const label = picked === 'rps' ? 'Цу-е-фа ✌️' : ((picked === 'dice' || picked === 'taps') ? 'Кубики судьбы 🎲' : 'Монетку судьбы 🪙');
             lastM.duelMode = picked;
             lastM.text = 'Вызываю тебя на дуэль: ' + label + '!';
             saveChatLocal();
@@ -1916,7 +1916,7 @@ let lastPickedDisputeMode = 'coin';
       }
       if (txt.length <= 35) {
         if (txt.includes('Цу-е-фа')) lastPickedDisputeMode = 'rps';
-        else if (txt.includes('Баттл')) lastPickedDisputeMode = 'taps';
+        else if (txt.includes('Кубики') || txt.includes('Баттл')) lastPickedDisputeMode = 'dice';
         else if (txt.includes('Монетка')) lastPickedDisputeMode = 'coin';
       }
     }, true);
@@ -1932,11 +1932,12 @@ let lastPickedDisputeMode = 'coin';
         if (!m || !btn) return;
         btn.onclick = (ev) => {
           ev.stopPropagation();
-          const mode = m.duelMode || (m.text.includes('Цу-е-фа') ? 'rps' : (m.text.includes('Баттл') ? 'taps' : 'coin'));
+          const mode = m.duelMode || (m.text.includes('Цу-е-фа') ? 'rps' : ((m.text.includes('Кубики') || m.text.includes('Баттл')) ? 'dice' : 'coin'));
           openDisputeSubTab(mode);
         };
       });
     };
+    drawChat();
 // === ОПЛАТА ЗВЁЗДАМИ TELEGRAM И ПРОВЕРКА БАЛАНСА ===
     const STARS_FN_URL = 'https://' + 'bvcfrrwktzhkhdjubvuw.supabase.co/functions/v1/stars-pay-';
 
