@@ -2114,9 +2114,10 @@ let lastPickedDisputeMode = 'coin';
     setTimeout(mountPartnerNameBox, 500);
     setInterval(() => {
       if (localStorage.getItem('td_unlinked') === '1') return;
+      if (!user?.name || user.name === 'Игрок') return;
       pullFromCloud();
       applyPartnerNameEverywhere();
-    }, 1800);
+    }, 2000);
   })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
