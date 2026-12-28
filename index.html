@@ -2009,104 +2009,54 @@ let lastPickedDisputeMode = 'coin';
         };
       }
     }, 300);
-// === СМЕНА СВОЕГО ИМЕНИ И ИМЕНИ ПАРТНЁРА В ЛЮБОЕ ВРЕМЯ ===
-    function applyCustomNames() {
-      const savedMy = localStorage.getItem('td_custom_my_name');
+// === СМЕНА ИМЕНИ ПАРТНЁРА В ЛЮБОЕ ВРЕМЯ (СНИЗУ КАРТОЧКИ ПАРЫ) ===
+    function syncPartnerCustomName() {
       const savedPartner = localStorage.getItem('td_custom_partner_name');
-      if (savedMy && typeof user === 'object' && user) {
-        user.name = savedMy;
-        if (typeof uname !== 'undefined') uname = savedMy;
-      }
       if (savedPartner && typeof user === 'object' && user) {
         user.partnerName = savedPartner;
       }
-      const headerNameEl = document.querySelector('.top-bar strong, .user-name, header b, .profile-name');
-      if (headerNameEl && user?.name && !headerNameEl.dataset.editReady) {
-        headerNameEl.dataset.editReady = '1';
-        headerNameEl.style.cursor = 'pointer';
-        headerNameEl.title = 'Нажми, чтобы изменить имя';
-        const pen = document.createElement('span');
-        pen.innerText = ' ✏️';
-        pen.style.fontSize = '13px';
-        headerNameEl.appendChild(pen);
-        headerNameEl.onclick = openEditNamesModal;
-      }
-      if (headerNameEl && user?.name) {
-        headerNameEl.childNodes[0].nodeValue = user.name;
-      }
-      const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
-      if (chatTitle && user?.name) {
-        chatTitle.innerText = user.name + ' + ' + (user.partnerName || 'Любимый человек');
-      }
-      const pairTab = document.getElementById('tab-pair');
-      if (pairTab && !document.getElementById('btnOpenEditNamesInPair')) {
-        const b = document.createElement('button');
-        b.id = 'btnOpenEditNamesInPair';
-        b.innerText = '✏️ Изменить моё имя и имя партнёра';
-        b.style.cssText = 'width:100%;margin-top:12px;padding:12px;border:none;border-radius:14px;background:#fff0f3;color:#d65a72;font-weight:600;font-size:14px;cursor:pointer;';
-        b.onclick = openEditNamesModal;
-        pairTab.appendChild(b);
-    }
-    }
 
-    function openEditNamesModal() {
-      let modal = document.getElementById('editNamesModal');
-      if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'editNamesModal';
-        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
-        modal.innerHTML = `
-          <div style="background:#fff;border-radius:20px;padding:20px;width:100%;max-width:320px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-family:inherit;">
-            <div style="font-weight:700;font-size:17px;margin-bottom:12px;color:#333;">✏️ Имена в паре</div>
-            <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Твоё имя:</label>
-            <input id="inpMyNewName" type="text" maxlength="24" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #f3c6d0;border-radius:12px;margin-bottom:12px;font-size:15px;outline:none;">
-            <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Имя партнёра (как видишь ты):</label>
-            <input id="inpPartnerNewName" type="text" maxlength="24" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #f3c6d0;border-radius:12px;margin-bottom:16px;font-size:15px;outline:none;">
-            <div style="display:flex;gap:8px;">
-              <button id="btnCancelNames" style="flex:1;padding:10px;border:none;border-radius:12px;background:#f2f2f2;color:#555;font-weight:600;">Отмена</button>
-              <button id="btnSaveNames" style="flex:1;padding:10px;border:none;border-radius:12px;background:#e87a90;color:#fff;font-weight:600;">Сохранить</button>
-            </div>
-          </div>`;
-        document.body.appendChild(modal);
-        document.getElementById('btnCancelNames').onclick = () => { modal.style.display = 'none'; };
-        document.getElementById('btnSaveNames').onclick = () => {
-          const n1 = document.getElementById('inpMyNewName').value.trim();
-          const n2 = document.getElementById('inpPartnerNewName').value.trim();
-          if (n1) {
-            localStorage.setItem('td_custom_my_name', n1);
-            if (typeof user === 'object' && user) user.name = n1;
-            if (typeof uname !== 'undefined') uname = n1;
-          }
-          if (n2) {
-            localStorage.setItem('td_custom_partner_name', n2);
-            if (typeof user === 'object' && user) user.partnerName = n2;
-          }
+      const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
+      if (chatTitle && savedPartner) {
+        chatTitle.textContent = (user?.name || 'Я') + ' + ' + savedPartner;
+      }
+
+      document.querySelectorAll('div, p, span').forEach(el => {
+        if (el.children.length === 0 && savedPartner && (el.textContent || '').trim().startsWith('В паре с:')) {
+          const codePart = (el.textContent.match(/\(LOVE-[^)]+\)/) || [''])[0];
+          el.textContent = '❤️ В паре с: ' + savedPartner + (codePart ? ' ' + codePart : '');
+        }
+      });
+
+      const resetBtn = Array.from(document.querySelectorAll('button')).find(el => (el.textContent || '').includes('Сбросить текущую пару'));
+      if (resetBtn && resetBtn.parentElement && !document.getElementById('inlinePartnerNameBox')) {
+        const box = document.createElement('div');
+        box.id = 'inlinePartnerNameBox';
+        box.style.cssText = 'margin-top:16px;padding-top:14px;border-top:1.5px dashed #f3c6d0;text-align:left;';
+        box.innerHTML = `
+          <div style="font-weight:700;font-size:15px;color:#333;margin-bottom:8px;">✏️ Изменить имя партнёра</div>
+          <input id="inlinePartnerOnlyInput" type="text" maxlength="24" placeholder="Как подписать партнёра" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid #eee;border-radius:14px;margin-bottom:10px;font-size:14px;background:#fff;outline:none;">
+          <button id="btnSavePartnerOnly" style="width:100%;padding:12px;border:none;border-radius:14px;background:#d87a93;color:#fff;font-weight:700;font-size:14px;cursor:pointer;">💾 Сохранить имя партнёра</button>
+        `;
+        resetBtn.parentElement.appendChild(box);
+
+        document.getElementById('inlinePartnerOnlyInput').value = savedPartner || (user?.partnerName && user.partnerName !== 'Я' ? user.partnerName : '');
+
+        document.getElementById('btnSavePartnerOnly').onclick = () => {
+          const newName = document.getElementById('inlinePartnerOnlyInput').value.trim();
+          if (!newName) return;
+          localStorage.setItem('td_custom_partner_name', newName);
+          if (typeof user === 'object' && user) user.partnerName = newName;
           if (typeof safeSet === 'function' && typeof user === 'object') safeSet('td_user', user);
-          applyCustomNames();
+          syncPartnerCustomName();
           if (typeof updateUI === 'function') updateUI();
           if (typeof drawChat === 'function') drawChat();
-          if (n1) pushToCloud({ [getRoom() === getMyCode() ? 'hostName' : 'guestName']: n1 });
-          modal.style.display = 'none';
-          if (typeof notify === 'function') notify('Готово! 🤍', 'Имена успешно обновлены', 'all', '✏️');
+          if (typeof notify === 'function') notify('Сохранено! 🤍', 'Теперь партнёр подписан как «' + newName + '»', 'all', '✏️');
         };
       }
-      document.getElementById('inpMyNewName').value = localStorage.getItem('td_custom_my_name') || user?.name || '';
-      document.getElementById('inpPartnerNewName').value = localStorage.getItem('td_custom_partner_name') || user?.partnerName || '';
-      modal.style.display = 'flex';
     }
-
-    setTimeout(() => {
-      applyCustomNames();
-      const pairTab = document.getElementById('tab-pair');
-      if (pairTab && !document.getElementById('btnOpenEditNamesInPair')) {
-        const b = document.createElement('button');
-        b.id = 'btnOpenEditNamesInPair';
-        b.innerText = '✏️ Изменить моё имя и имя партнёра';
-        b.style.cssText = 'width:100%;margin-top:10px;padding:12px;border:none;border-radius:14px;background:#fff0f3;color:#d65a72;font-weight:600;font-size:14px;cursor:pointer;';
-        b.onclick = openEditNamesModal;
-        pairTab.appendChild(b);
-      }
-    }, 600);
+    setTimeout(syncPartnerCustomName, 500);
+    setInterval(syncPartnerCustomName, 1200);
     setInterval(applyCustomNames, 1500);
     setInterval(pullFromCloud, 1500);
   })();
