@@ -1654,26 +1654,32 @@ let tapSyncTimer = null;
       } catch (e) {}
     }, 500);
 
-setTimeout(() => {
+const myTabId = 'tab_' + Math.random().toString(36).slice(2, 9);
+
+    setTimeout(() => {
       document.querySelectorAll('#tab-disputes button').forEach(b => {
-        if ((b.getAttribute('onclick') || '').includes('tapDuel')) b.style.touchAction = 'manipulation';
+        if ((b.getAttribute('onclick') || '').includes('tapDuel')) {
+          b.style.touchAction = 'manipulation';
+          b.style.userSelect = 'none';
+          const pNum = (b.getAttribute('onclick') || '').includes('2') ? 2 : 1;
+          b.onpointerdown = (ev) => {
+            ev.preventDefault();
+            window.tapDuel(pNum);
+          };
+        }
       });
     }, 500);
 
     window.tapDuel = function(p) {
       if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
-        duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
+        duelState = { id: 't_' + Date.now(), mode: 'taps', p1Tab: myTabId, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
       }
-      if (!user?.partnerCode) {
-        if (p === 1) duelState.taps1 = (duelState.taps1 || 0) + 1;
-        else duelState.taps2 = (duelState.taps2 || 0) + 1;
-        if (duelState.taps1 >= 25) duelState.winner = 'Игрок 1';
-        if (duelState.taps2 >= 25) duelState.winner = 'Игрок 2';
-      } else if (duelState.p1Uid === uid) {
+      if (!duelState.p1Tab) duelState.p1Tab = myTabId;
+      if (duelState.p1Tab === myTabId) {
         duelState.taps1 = (duelState.taps1 || 0) + 1;
         if (duelState.taps1 >= 25) duelState.winner = duelState.p1Name || 'Игрок 1';
       } else {
-        duelState.p2Uid = uid;
+        duelState.p2Tab = myTabId;
         duelState.p2Name = user?.name || uname;
         duelState.taps2 = (duelState.taps2 || 0) + 1;
         if (duelState.taps2 >= 25) duelState.winner = duelState.p2Name || 'Партнёр';
