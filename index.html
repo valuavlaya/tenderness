@@ -2009,7 +2009,7 @@ let lastPickedDisputeMode = 'coin';
         };
       }
     }, 300);
-// === ПОСТОЯННЫЙ КОД ПАРЫ ПО TELEGRAM ID + СМЕНА ИМЕНИ ПАРТНЁРА ===
+// === ПОСТОЯННЫЙ КОД, СМЕНА ИМЕНИ ПАРТНЁРА И УПРАВЛЯЕМЫЙ СБРОС ПАРЫ ===
     (function lockPermanentTgCode() {
       const tgId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
       if (!tgId) return;
@@ -2021,23 +2021,27 @@ let lastPickedDisputeMode = 'coin';
       }
     })();
 
-    function syncPartnerCustomName() {
+    function applyPartnerNameEverywhere() {
       const savedPartner = localStorage.getItem('td_custom_partner_name');
-      if (savedPartner && typeof user === 'object' && user && user.partnerCode) {
+      if (!savedPartner || !user?.partnerCode) return;
+      if (typeof user === 'object' && user) {
         user.partnerName = savedPartner;
       }
-
       const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
-      if (chatTitle && savedPartner && user?.partnerCode) {
+      if (chatTitle) {
         chatTitle.textContent = (user?.name || 'Я') + ' + ' + savedPartner;
       }
-
       document.querySelectorAll('div, p, span').forEach(el => {
-        if (el.children.length === 0 && savedPartner && user?.partnerCode && (el.textContent || '').trim().startsWith('В паре с:')) {
+        if (el.children.length === 0 && (el.textContent || '').includes('В паре с:')) {
           const codePart = (el.textContent.match(/\(LOVE-[^)]+\)/) || [''])[0];
-          el.textContent = '❤️ В паре с: ' + savedPartner + (codePart ? ' ' + codePart : '');
+          const nextText = '❤️ В паре с: ' + savedPartner + (codePart ? ' ' + codePart : '');
+          if (el.textContent !== nextText) el.textContent = nextText;
         }
       });
+    }
+
+    function syncPartnerCustomName() {
+      applyPartnerNameEverywhere();
 
       const resetBtn = Array.from(document.querySelectorAll('button')).find(el => (el.textContent || '').includes('Сбросить текущую пару'));
       const pairCard = resetBtn?.parentElement;
@@ -2052,24 +2056,58 @@ let lastPickedDisputeMode = 'coin';
         `;
         pairCard.insertAdjacentElement('afterend', box);
 
-        document.getElementById('inlinePartnerOnlyInput').value = savedPartner || '';
+        document.getElementById('inlinePartnerOnlyInput').value = localStorage.getItem('td_custom_partner_name') || '';
 
         document.getElementById('btnSavePartnerOnly').onclick = () => {
           const newName = document.getElementById('inlinePartnerOnlyInput').value.trim();
           if (!newName) return;
           localStorage.setItem('td_custom_partner_name', newName);
-          if (typeof user === 'object' && user) user.partnerName = newName;
-          if (typeof safeSet === 'function' && typeof user === 'object') safeSet('td_user', user);
-          syncPartnerCustomName();
+          if (typeof user === 'object' && user) {
+            user.partnerName = newName;
+            if (typeof safeSet === 'function') safeSet('td_user', user);
+          }
           if (typeof updateUI === 'function') updateUI();
+          applyPartnerNameEverywhere();
           if (typeof drawChat === 'function') drawChat();
           if (typeof notify === 'function') notify('Сохранено! 🤍', 'Теперь партнёр подписан как «' + newName + '»', 'all', '✏️');
         };
       }
     }
-    setTimeout(syncPartnerCustomName, 500);
-    setInterval(syncPartnerCustomName, 1200);
-    setInterval(pullFromCloud, 1500);
+
+    // Управляемый сброс и повторное подключение по желанию
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const txt = btn.textContent || '';
+
+      // 1. Когда сами нажимаете «Объединить профили» — разрешаем приклеить старую или новую пару
+      if (txt.includes('Объединить профили')) {
+        localStorage.removeItem('td_unlinked');
+        return;
+          }
+      // 2. Когда нажимаете «Сбросить текущую пару» — отвязываем без зависаний, но не удаляем историю
+      if (txt.includes('Сбросить текущую пару')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        localStorage.setItem('td_unlinked', '1');
+        localStorage.removeItem('td_partner_code');
+        if (typeof user === 'object' && user) {
+          user.partnerCode = '';
+          user.partnerName = '';
+          if (typeof safeSet === 'function') safeSet('td_user', user);
+        }
+        if (typeof updateUI === 'function') updateUI();
+        if (typeof notify === 'function') notify('Пара отвязана 💔', 'Чтобы вернуть её, просто снова введи код партнёра', 'all', '💔');
+      }
+    }, true);
+
+    setTimeout(syncPartnerCustomName, 400);
+    setInterval(syncPartnerCustomName, 1000);
+    setInterval(() => {
+      if (localStorage.getItem('td_unlinked') === '1') return;
+      pullFromCloud();
+      setTimeout(applyPartnerNameEverywhere, 80);
+    }, 1500);
   })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
