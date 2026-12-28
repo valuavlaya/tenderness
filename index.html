@@ -1616,8 +1616,25 @@ let tapSyncTimer = null;
       tapSyncTimer = setTimeout(() => {
         tapSyncTimer = null;
         pushToCloud({ duel: duelState });
-      }, 350);
+      }, 280);
     }
+
+    // Ускоренная синхронизация (раз в 0.6 сек), пока открыта вкладка «Споры»
+    setInterval(async () => {
+      if (!document.getElementById('tab-disputes')?.classList.contains('active')) return;
+      const room = getRoom();
+      if (!room) return;
+      try {
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const remoteDuel = rows?.[0]?.data?.duel;
+        if (remoteDuel && remoteDuel.id && JSON.stringify(remoteDuel) !== JSON.stringify(duelState)) {
+          duelState = remoteDuel;
+          renderOnlineDuelUI();
+        }
+      } catch (e) {}
+    }, 600);
 
     const origTapDuel = window.tapDuel;
     window.tapDuel = function(p) {
@@ -1645,24 +1662,28 @@ let tapSyncTimer = null;
       pushToCloud({ duel: duelState });
     };
 
-    // Умная «Монетка судьбы»: отправляет выпавший вариант в чат пары
+    // Умная «Монетка судьбы»: берёт точный результат после вращения и оба варианта
     document.addEventListener('click', (e) => {
       const box = e.target.closest('#tab-disputes');
       if (!box) return;
       const txt = (e.target.textContent || '').trim();
       if (txt.includes('Бросить монетку') || txt.includes('Подбросить')) {
-        const inputs = Array.from(box.querySelectorAll('input'));
+        const coinPanel = e.target.closest('.card, div') || box;
+        const inputs = Array.from(coinPanel.querySelectorAll('input'));
         const opt1 = (inputs[0]?.value || 'Орёл').trim();
         const opt2 = (inputs[1]?.value || 'Решка').trim();
         setTimeout(() => {
-          const resEl = box.querySelector('#coinResult, .coin-result, [id*="coin"]');
-          const raw = (resEl?.innerText || '').trim();
-          if (raw && raw.length < 120 && typeof chat !== 'undefined') {
-            const detail = raw.includes('Орёл') ? opt1 : (raw.includes('Решка') ? opt2 : raw.replace(/\n+/g, ' — '));
-            chat.push({ type: 'txt', me: true, text: '🪙 Монетка судьбы: ' + raw.replace(/\n+/g, ' ') + ' (' + detail + ')' });
+          const allTexts = Array.from(coinPanel.querySelectorAll('div, p, span, strong'))
+            .filter(el => el.children.length === 0 && !el.closest('button'))
+            .map(el => (el.textContent || '').trim())
+            .filter(t => t && t !== '🪙 Монетка' && !t.includes('Бросить'));
+          const hit = allTexts.find(t => t.includes('Выпал') || t.includes('Орёл') || t.includes('Решка') || t === opt1 || t === opt2) || allTexts[allTexts.length - 1] || '';
+          if (hit && typeof chat !== 'undefined') {
+            const side = hit.includes('Орёл') ? ('Орёл — ' + opt1) : (hit.includes('Решка') ? ('Решка — ' + opt2) : hit);
+            chat.push({ type: 'txt', me: true, text: '🪙 Монетка судьбы: ' + side });
             if (typeof drawChat === 'function') drawChat();
           }
-        }, 1250);
+        }, 1600);
       }
     }, true);
 
