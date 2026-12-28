@@ -1666,23 +1666,108 @@ const myTabId = 'tab_' + Math.random().toString(36).slice(2, 9);
             ev.preventDefault();
             window.tapDuel(pNum);
           };
+let tapSyncTimer = null;
+    let isSendingDuel = false;
+
+    async function sendFastDuelOnly() {
+      const room = getRoom();
+      if (!room || isSendingDuel) return;
+      isSendingDuel = true;
+      try {
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const cur = rows?.[0]?.data || {};
+        const srvDuel = cur.duel || {};
+        if (srvDuel.id === duelState.id) {
+          duelState.taps1 = Math.max(duelState.taps1 || 0, srvDuel.taps1 || 0);
+          duelState.taps2 = Math.max(duelState.taps2 || 0, srvDuel.taps2 || 0);
+          if (!duelState.winner && srvDuel.winner) duelState.winner = srvDuel.winner;
         }
+        cur.duel = duelState;
+        await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room), {
+          method: 'PATCH',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: cur })
+        });
+      } catch (e) {}
+      isSendingDuel = false;
+    }
+
+    function scheduleTapSync() {
+      if (duelState.winner) {
+        clearTimeout(tapSyncTimer);
+        tapSyncTimer = null;
+        sendFastDuelOnly();
+        return;
+      }
+      if (tapSyncTimer) return;
+      tapSyncTimer = setTimeout(() => {
+        tapSyncTimer = null;
+        sendFastDuelOnly();
+      }, 400);
+    }
+
+    function refreshTapButtonsUI() {
+      const iAmHost = getRoom() === getMyCode();
+      const myName = user?.name || 'Ты';
+      const pName = user?.partnerName || 'Партнёр';
+      document.querySelectorAll('#tab-disputes button').forEach(b => {
+        const oc = b.getAttribute('onclick') || '';
+        if (!oc.includes('tapDuel')) return;
+        const isBtn1 = oc.includes('1');
+        const isMine = !user?.partnerCode || (iAmHost ? isBtn1 : !isBtn1);
+        b.style.touchAction = 'manipulation';
+        b.style.userSelect = 'none';
+        b.style.opacity = isMine ? '1' : '0.45';
+        b.innerText = isBtn1 ? ('⚡ ' + (iAmHost ? myName : pName)) : ('⚡ ' + (iAmHost ? pName : myName));
+        b.onpointerdown = (ev) => {
+          ev.preventDefault();
+          if (isMine) window.tapDuel(isBtn1 ? 1 : 2);
+        };
       });
-    }, 500);
+    }
+    setTimeout(refreshTapButtonsUI, 500);
+    setInterval(refreshTapButtonsUI, 2000);
+
+    setInterval(async () => {
+      const dispTab = document.getElementById('tab-disputes');
+      if (!dispTab || dispTab.offsetParent === null || isSendingDuel) return;
+      const room = getRoom();
+      if (!room) return;
+      try {
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const r = rows?.[0]?.data?.duel;
+        if (!r || !r.id) return;
+        if (r.id !== duelState.id) {
+          duelState = r;
+        } else {
+          duelState.taps1 = Math.max(duelState.taps1 || 0, r.taps1 || 0);
+          duelState.taps2 = Math.max(duelState.taps2 || 0, r.taps2 || 0);
+          if (!duelState.winner && r.winner) duelState.winner = r.winner;
+        }
+        renderOnlineDuelUI();
+      } catch (e) {}
+    }, 650);
 
     window.tapDuel = function(p) {
+      const iAmHost = getRoom() === getMyCode();
       if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
-        duelState = { id: 't_' + Date.now(), mode: 'taps', p1Tab: myTabId, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
+        duelState = { id: 't_' + Date.now(), mode: 'taps', taps1: 0, taps2: 0, winner: '' };
       }
-      if (!duelState.p1Tab) duelState.p1Tab = myTabId;
-      if (duelState.p1Tab === myTabId) {
+      if (!user?.partnerCode) {
+        if (p === 1) duelState.taps1 = (duelState.taps1 || 0) + 1;
+        else duelState.taps2 = (duelState.taps2 || 0) + 1;
+        if (duelState.taps1 >= 25) duelState.winner = 'Игрок 1';
+        if (duelState.taps2 >= 25) duelState.winner = 'Игрок 2';
+      } else if (iAmHost) {
         duelState.taps1 = (duelState.taps1 || 0) + 1;
-        if (duelState.taps1 >= 25) duelState.winner = duelState.p1Name || 'Игрок 1';
+        if (duelState.taps1 >= 25) duelState.winner = user?.name || 'Игрок 1';
       } else {
-        duelState.p2Tab = myTabId;
-        duelState.p2Name = user?.name || uname;
         duelState.taps2 = (duelState.taps2 || 0) + 1;
-        if (duelState.taps2 >= 25) duelState.winner = duelState.p2Name || 'Партнёр';
+        if (duelState.taps2 >= 25) duelState.winner = user?.name || 'Игрок 2';
       }
       const p1El = document.getElementById('p1Score');
       const p2El = document.getElementById('p2Score');
@@ -1695,7 +1780,7 @@ const myTabId = 'tab_' + Math.random().toString(36).slice(2, 9);
     const origResetDuel = window.resetDuel;
     window.resetDuel = function() {
       if (origResetDuel) origResetDuel();
-      duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
+      duelState = { id: 't_' + Date.now(), mode: 'taps', taps1: 0, taps2: 0, winner: '' };
       sendFastDuelOnly();
     };
 
@@ -1986,7 +2071,96 @@ let lastPickedDisputeMode = 'coin';
         };
       }
     }, 300);
+// === СМЕНА СВОЕГО ИМЕНИ И ИМЕНИ ПАРТНЁРА В ЛЮБОЕ ВРЕМЯ ===
+    function applyCustomNames() {
+      const savedMy = localStorage.getItem('td_custom_my_name');
+      const savedPartner = localStorage.getItem('td_custom_partner_name');
+      if (savedMy && typeof user === 'object' && user) {
+        user.name = savedMy;
+        if (typeof uname !== 'undefined') uname = savedMy;
+      }
+      if (savedPartner && typeof user === 'object' && user) {
+        user.partnerName = savedPartner;
+      }
+      const headerNameEl = document.querySelector('.top-bar strong, .user-name, header b, .profile-name');
+      if (headerNameEl && user?.name && !headerNameEl.dataset.editReady) {
+        headerNameEl.dataset.editReady = '1';
+        headerNameEl.style.cursor = 'pointer';
+        headerNameEl.title = 'Нажми, чтобы изменить имя';
+        const pen = document.createElement('span');
+        pen.innerText = ' ✏️';
+        pen.style.fontSize = '13px';
+        headerNameEl.appendChild(pen);
+        headerNameEl.onclick = openEditNamesModal;
+      }
+      if (headerNameEl && user?.name) {
+        headerNameEl.childNodes[0].nodeValue = user.name;
+      }
+      const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
+      if (chatTitle && user?.name) {
+        chatTitle.innerText = user.name + ' + ' + (user.partnerName || 'Любимый человек');
+      }
+    }
 
+    function openEditNamesModal() {
+      let modal = document.getElementById('editNamesModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'editNamesModal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';
+        modal.innerHTML = `
+          <div style="background:#fff;border-radius:20px;padding:20px;width:100%;max-width:320px;box-shadow:0 10px 30px rgba(0,0,0,.2);font-family:inherit;">
+            <div style="font-weight:700;font-size:17px;margin-bottom:12px;color:#333;">✏️ Имена в паре</div>
+            <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Твоё имя:</label>
+            <input id="inpMyNewName" type="text" maxlength="24" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #f3c6d0;border-radius:12px;margin-bottom:12px;font-size:15px;outline:none;">
+            <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Имя партнёра (как видишь ты):</label>
+            <input id="inpPartnerNewName" type="text" maxlength="24" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #f3c6d0;border-radius:12px;margin-bottom:16px;font-size:15px;outline:none;">
+            <div style="display:flex;gap:8px;">
+              <button id="btnCancelNames" style="flex:1;padding:10px;border:none;border-radius:12px;background:#f2f2f2;color:#555;font-weight:600;">Отмена</button>
+              <button id="btnSaveNames" style="flex:1;padding:10px;border:none;border-radius:12px;background:#e87a90;color:#fff;font-weight:600;">Сохранить</button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        document.getElementById('btnCancelNames').onclick = () => { modal.style.display = 'none'; };
+        document.getElementById('btnSaveNames').onclick = () => {
+          const n1 = document.getElementById('inpMyNewName').value.trim();
+          const n2 = document.getElementById('inpPartnerNewName').value.trim();
+          if (n1) {
+            localStorage.setItem('td_custom_my_name', n1);
+            if (typeof user === 'object' && user) user.name = n1;
+            if (typeof uname !== 'undefined') uname = n1;
+          }
+          if (n2) {
+            localStorage.setItem('td_custom_partner_name', n2);
+            if (typeof user === 'object' && user) user.partnerName = n2;
+          }
+          if (typeof safeSet === 'function' && typeof user === 'object') safeSet('td_user', user);
+          applyCustomNames();
+          if (typeof updateUI === 'function') updateUI();
+          if (typeof drawChat === 'function') drawChat();
+          if (n1) pushToCloud({ [getRoom() === getMyCode() ? 'hostName' : 'guestName']: n1 });
+          modal.style.display = 'none';
+          if (typeof notify === 'function') notify('Готово! 🤍', 'Имена успешно обновлены', 'all', '✏️');
+        };
+      }
+      document.getElementById('inpMyNewName').value = localStorage.getItem('td_custom_my_name') || user?.name || '';
+      document.getElementById('inpPartnerNewName').value = localStorage.getItem('td_custom_partner_name') || user?.partnerName || '';
+      modal.style.display = 'flex';
+    }
+
+    setTimeout(() => {
+      applyCustomNames();
+      const pairTab = document.getElementById('tab-pair');
+      if (pairTab && !document.getElementById('btnOpenEditNamesInPair')) {
+        const b = document.createElement('button');
+        b.id = 'btnOpenEditNamesInPair';
+        b.innerText = '✏️ Изменить моё имя и имя партнёра';
+        b.style.cssText = 'width:100%;margin-top:10px;padding:12px;border:none;border-radius:14px;background:#fff0f3;color:#d65a72;font-weight:600;font-size:14px;cursor:pointer;';
+        b.onclick = openEditNamesModal;
+        pairTab.appendChild(b);
+      }
+    }, 600);
+    setInterval(applyCustomNames, 1500);
     setInterval(pullFromCloud, 1500);
   })();
   function sendWheelToChat() {
