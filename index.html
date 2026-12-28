@@ -2132,13 +2132,15 @@ document.addEventListener('click', (e) => {
         });
       }
     }, 1200);
-  // Отключаем кэш на телефоне (мгновенные СМС и баттлы без перезагрузки)
+// Отключаем кэш на телефоне без изменения ссылки Supabase
     const origFetch = window.fetch;
     window.fetch = function(url, opts = {}) {
-      if (typeof url === 'string' && url.includes('supabase.co') && (!opts.method || opts.method === 'GET')) {
-        const sep = url.includes('?') ? '&' : '?';
-        url = url + sep + '_nc=' + Date.now();
-        opts = { ...opts, cache: 'no-store' };
+      if (typeof url === 'string' && url.includes('supabase.co')) {
+        opts = {
+          ...opts,
+          cache: 'no-store',
+          headers: { ...(opts.headers || {}), 'Cache-Control': 'no-cache, no-store', 'Pragma': 'no-cache' }
+        };
       }
       return origFetch.call(this, url, opts);
     };
