@@ -1894,6 +1894,7 @@ let lastPickedDisputeMode = 'coin';
     }, 300);
 
     setInterval(pullFromCloud, 1500);
+  })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
     chat.push({ type: 'txt', me: true, text: '🌸 Выпало в Колесе заботы: ' + lastWheelIdea, reacts: [] });
