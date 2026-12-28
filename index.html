@@ -2009,38 +2009,50 @@ let lastPickedDisputeMode = 'coin';
         };
       }
     }, 300);
-// === СМЕНА ИМЕНИ ПАРТНЁРА В ЛЮБОЕ ВРЕМЯ (СНИЗУ КАРТОЧКИ ПАРЫ) ===
+// === ПОСТОЯННЫЙ КОД ПАРЫ ПО TELEGRAM ID + СМЕНА ИМЕНИ ПАРТНЁРА ===
+    (function lockPermanentTgCode() {
+      const tgId = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+      if (!tgId) return;
+      const fixedCode = 'LOVE-' + ((Number(tgId) % 900) + 100);
+      localStorage.setItem('td_my_code', fixedCode);
+      if (typeof user === 'object' && user && user.code !== fixedCode) {
+        user.code = fixedCode;
+        if (typeof safeSet === 'function') safeSet('td_user', user);
+      }
+    })();
+
     function syncPartnerCustomName() {
       const savedPartner = localStorage.getItem('td_custom_partner_name');
-      if (savedPartner && typeof user === 'object' && user) {
+      if (savedPartner && typeof user === 'object' && user && user.partnerCode) {
         user.partnerName = savedPartner;
       }
 
       const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
-      if (chatTitle && savedPartner) {
+      if (chatTitle && savedPartner && user?.partnerCode) {
         chatTitle.textContent = (user?.name || 'Я') + ' + ' + savedPartner;
       }
 
       document.querySelectorAll('div, p, span').forEach(el => {
-        if (el.children.length === 0 && savedPartner && (el.textContent || '').trim().startsWith('В паре с:')) {
+        if (el.children.length === 0 && savedPartner && user?.partnerCode && (el.textContent || '').trim().startsWith('В паре с:')) {
           const codePart = (el.textContent.match(/\(LOVE-[^)]+\)/) || [''])[0];
           el.textContent = '❤️ В паре с: ' + savedPartner + (codePart ? ' ' + codePart : '');
         }
       });
 
       const resetBtn = Array.from(document.querySelectorAll('button')).find(el => (el.textContent || '').includes('Сбросить текущую пару'));
-      if (resetBtn && resetBtn.parentElement && !document.getElementById('inlinePartnerNameBox')) {
+      const pairCard = resetBtn?.parentElement;
+      if (pairCard && !document.getElementById('inlinePartnerNameBox')) {
         const box = document.createElement('div');
         box.id = 'inlinePartnerNameBox';
-        box.style.cssText = 'margin-top:16px;padding-top:14px;border-top:1.5px dashed #f3c6d0;text-align:left;';
+        box.style.cssText = 'margin-top:14px;padding:16px;border-radius:20px;background:#fff;box-shadow:0 4px 16px rgba(0,0,0,.05);text-align:left;';
         box.innerHTML = `
           <div style="font-weight:700;font-size:15px;color:#333;margin-bottom:8px;">✏️ Изменить имя партнёра</div>
           <input id="inlinePartnerOnlyInput" type="text" maxlength="24" placeholder="Как подписать партнёра" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid #eee;border-radius:14px;margin-bottom:10px;font-size:14px;background:#fff;outline:none;">
           <button id="btnSavePartnerOnly" style="width:100%;padding:12px;border:none;border-radius:14px;background:#d87a93;color:#fff;font-weight:700;font-size:14px;cursor:pointer;">💾 Сохранить имя партнёра</button>
         `;
-        resetBtn.parentElement.appendChild(box);
+        pairCard.insertAdjacentElement('afterend', box);
 
-        document.getElementById('inlinePartnerOnlyInput').value = savedPartner || (user?.partnerName && user.partnerName !== 'Я' ? user.partnerName : '');
+        document.getElementById('inlinePartnerOnlyInput').value = savedPartner || '';
 
         document.getElementById('btnSavePartnerOnly').onclick = () => {
           const newName = document.getElementById('inlinePartnerOnlyInput').value.trim();
@@ -2057,7 +2069,6 @@ let lastPickedDisputeMode = 'coin';
     }
     setTimeout(syncPartnerCustomName, 500);
     setInterval(syncPartnerCustomName, 1200);
-    setInterval(applyCustomNames, 1500);
     setInterval(pullFromCloud, 1500);
   })();
   function sendWheelToChat() {
