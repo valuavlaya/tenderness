@@ -2119,10 +2119,18 @@ document.addEventListener('click', (e) => {
     setTimeout(mountPartnerNameBox, 500);
     setInterval(() => {
       if (localStorage.getItem('td_unlinked') === '1') return;
-      const modalOpen = Array.from(document.querySelectorAll('div')).some(el => el.offsetParent !== null && (el.textContent || '').includes('Сохранить и войти'));
-      if (modalOpen) return;
       pullFromCloud();
       applyPartnerNameEverywhere();
+      const spName = localStorage.getItem('td_custom_partner_name');
+      if (spName && user?.partnerCode) {
+        document.querySelectorAll('div, p, span').forEach(el => {
+          if (el.children.length === 0 && ((el.textContent || '').includes('Любимый человек') || el.dataset.pairBadge === '1')) {
+            el.dataset.pairBadge = '1';
+            const nextBadge = '❤️ ' + (user?.name || 'Игрок') + ' + ' + spName + ' 🤍';
+            if (el.textContent !== nextBadge) el.textContent = nextBadge;
+          }
+        });
+      }
     }, 1200);
   })();
   function sendWheelToChat() {
