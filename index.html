@@ -2086,7 +2086,7 @@ let lastPickedDisputeMode = 'coin';
       };
     }
 
-    document.addEventListener('click', (e) => {
+document.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       const txt = btn.textContent || '';
@@ -2101,26 +2101,29 @@ let lastPickedDisputeMode = 'coin';
         e.stopImmediatePropagation();
         localStorage.setItem('td_unlinked', '1');
         localStorage.removeItem('td_partner_code');
+        localStorage.removeItem('td_custom_partner_name');
         if (typeof user === 'object' && user) {
           user.partnerCode = '';
           user.partnerName = '';
           if (typeof safeSet === 'function') safeSet('td_user', user);
         }
+        const nameBox = document.getElementById('inlinePartnerNameBox');
+        if (nameBox) nameBox.remove();
         if (typeof updateUI === 'function') updateUI();
-        if (typeof notify === 'function') notify('Пара отвязана 💔', 'Нажми «Отправить приглашение» или введи код, чтобы вернуть пару', 'all', '💔');
+        if (typeof renderPair === 'function') renderPair();
+        if (typeof goTab === 'function') goTab('pair');
+        if (typeof notify === 'function') notify('Пара отвязана 💔', 'Чтобы вернуть пару, введи код партнёра заново', 'all', '💔');
       }
     }, true);
 
     setTimeout(mountPartnerNameBox, 500);
-setInterval(() => {
+    setInterval(() => {
       if (localStorage.getItem('td_unlinked') === '1') return;
       const modalOpen = Array.from(document.querySelectorAll('div')).some(el => el.offsetParent !== null && (el.textContent || '').includes('Сохранить и войти'));
       if (modalOpen) return;
-      if (user?.partnerCode && typeof pushToCloud === 'function') pushToCloud({ guestCode: user.code });
       pullFromCloud();
       applyPartnerNameEverywhere();
-    }, 2000);
-  })();
+    }, 1200);
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
     chat.push({ type: 'txt', me: true, text: '🌸 Выпало в Колесе заботы: ' + lastWheelIdea, reacts: [] });
