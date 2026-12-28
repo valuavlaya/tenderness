@@ -2112,9 +2112,11 @@ let lastPickedDisputeMode = 'coin';
     }, true);
 
     setTimeout(mountPartnerNameBox, 500);
-    setInterval(() => {
+setInterval(() => {
       if (localStorage.getItem('td_unlinked') === '1') return;
-      if (!user?.name || user.name === 'Игрок') return;
+      const modalOpen = Array.from(document.querySelectorAll('div')).some(el => el.offsetParent !== null && (el.textContent || '').includes('Сохранить и войти'));
+      if (modalOpen) return;
+      if (user?.partnerCode && typeof pushToCloud === 'function') pushToCloud({ guestCode: user.code });
       pullFromCloud();
       applyPartnerNameEverywhere();
     }, 2000);
