@@ -1673,6 +1673,13 @@ let tapSyncTimer = null;
       const room = getRoom();
       if (!room || isSendingDuel) return;
       isSendingDuel = true;
+let tapSyncTimer = null;
+    let isSendingDuel = false;
+
+    async function sendFastDuelOnly() {
+      const room = getRoom();
+      if (!room || isSendingDuel) return;
+      isSendingDuel = true;
       try {
         const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
           headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
@@ -1713,22 +1720,27 @@ let tapSyncTimer = null;
       const myName = user?.name || 'Ты';
       const pName = user?.partnerName || 'Партнёр';
       document.querySelectorAll('#tab-disputes button').forEach(b => {
-        const oc = b.getAttribute('onclick') || '';
-        if (!oc.includes('tapDuel')) return;
+        const oc = (b.getAttribute('onclick') || '') + (b.dataset.tapRole || '');
+        if (!oc.includes('tapDuel') && !b.dataset.tapRole) return;
         const isBtn1 = oc.includes('1');
+        b.dataset.tapRole = isBtn1 ? 'tapDuel1' : 'tapDuel2';
+        b.removeAttribute('onclick');
         const isMine = !user?.partnerCode || (iAmHost ? isBtn1 : !isBtn1);
+        b.disabled = !isMine;
         b.style.touchAction = 'manipulation';
         b.style.userSelect = 'none';
-        b.style.opacity = isMine ? '1' : '0.45';
+        b.style.opacity = isMine ? '1' : '0.35';
+        b.style.pointerEvents = isMine ? 'auto' : 'none';
         b.innerText = isBtn1 ? ('⚡ ' + (iAmHost ? myName : pName)) : ('⚡ ' + (iAmHost ? pName : myName));
         b.onpointerdown = (ev) => {
           ev.preventDefault();
+          ev.stopPropagation();
           if (isMine) window.tapDuel(isBtn1 ? 1 : 2);
         };
       });
     }
-    setTimeout(refreshTapButtonsUI, 500);
-    setInterval(refreshTapButtonsUI, 2000);
+    setTimeout(refreshTapButtonsUI, 400);
+    setInterval(refreshTapButtonsUI, 1000);
 
     setInterval(async () => {
       const dispTab = document.getElementById('tab-disputes');
@@ -1754,6 +1766,10 @@ let tapSyncTimer = null;
 
     window.tapDuel = function(p) {
       const iAmHost = getRoom() === getMyCode();
+      if (user?.partnerCode) {
+        if (iAmHost && p !== 1) return;
+        if (!iAmHost && p !== 2) return;
+      }
       if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
         duelState = { id: 't_' + Date.now(), mode: 'taps', taps1: 0, taps2: 0, winner: '' };
       }
