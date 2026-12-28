@@ -1605,23 +1605,41 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
     };
 
 let tapSyncTimer = null;
+    async function sendFastDuelOnly() {
+      const room = getRoom();
+      if (!room) return;
+      try {
+        const rows = await (await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }
+        })).json();
+        const cur = rows?.[0]?.data || {};
+        cur.duel = duelState;
+        await fetch(SB_URL + '?code=eq.' + encodeURIComponent(room), {
+          method: 'PATCH',
+          headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: cur })
+        });
+      } catch (e) {}
+    }
+
     function scheduleTapSync() {
       if (duelState.winner) {
         clearTimeout(tapSyncTimer);
         tapSyncTimer = null;
-        pushToCloud({ duel: duelState });
+        sendFastDuelOnly();
         return;
       }
       if (tapSyncTimer) return;
       tapSyncTimer = setTimeout(() => {
         tapSyncTimer = null;
-        pushToCloud({ duel: duelState });
-      }, 280);
+        sendFastDuelOnly();
+      }, 450);
     }
 
-    // Ускоренная синхронизация (раз в 0.6 сек), пока открыта вкладка «Споры»
+    // Быстрое обновление счёта (раз в 0.5 сек) без перерисовки чата
     setInterval(async () => {
-      if (!document.getElementById('tab-disputes')?.classList.contains('active')) return;
+      const dispTab = document.getElementById('tab-disputes');
+      if (!dispTab || dispTab.offsetParent === null) return;
       const room = getRoom();
       if (!room) return;
       try {
@@ -1634,15 +1652,24 @@ let tapSyncTimer = null;
           renderOnlineDuelUI();
         }
       } catch (e) {}
-    }, 600);
+    }, 500);
 
-    const origTapDuel = window.tapDuel;
+setTimeout(() => {
+      document.querySelectorAll('#tab-disputes button').forEach(b => {
+        if ((b.getAttribute('onclick') || '').includes('tapDuel')) b.style.touchAction = 'manipulation';
+      });
+    }, 500);
+
     window.tapDuel = function(p) {
-      if (!user?.partnerCode) { if (origTapDuel) origTapDuel(p); return; }
       if (!duelState.id || duelState.mode !== 'taps' || duelState.winner) {
         duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
       }
-      if (duelState.p1Uid === uid) {
+      if (!user?.partnerCode) {
+        if (p === 1) duelState.taps1 = (duelState.taps1 || 0) + 1;
+        else duelState.taps2 = (duelState.taps2 || 0) + 1;
+        if (duelState.taps1 >= 25) duelState.winner = 'Игрок 1';
+        if (duelState.taps2 >= 25) duelState.winner = 'Игрок 2';
+      } else if (duelState.p1Uid === uid) {
         duelState.taps1 = (duelState.taps1 || 0) + 1;
         if (duelState.taps1 >= 25) duelState.winner = duelState.p1Name || 'Игрок 1';
       } else {
@@ -1651,15 +1678,19 @@ let tapSyncTimer = null;
         duelState.taps2 = (duelState.taps2 || 0) + 1;
         if (duelState.taps2 >= 25) duelState.winner = duelState.p2Name || 'Партнёр';
       }
-      renderOnlineDuelUI();
-      scheduleTapSync();
+      const p1El = document.getElementById('p1Score');
+      const p2El = document.getElementById('p2Score');
+      if (p1El) p1El.innerText = duelState.taps1 || 0;
+      if (p2El) p2El.innerText = duelState.taps2 || 0;
+      if (duelState.winner) renderOnlineDuelUI();
+      if (user?.partnerCode) scheduleTapSync();
     };
 
     const origResetDuel = window.resetDuel;
     window.resetDuel = function() {
       if (origResetDuel) origResetDuel();
       duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
-      pushToCloud({ duel: duelState });
+      sendFastDuelOnly();
     };
 
     // Умная «Монетка судьбы»: берёт точный результат после вращения и оба варианта
