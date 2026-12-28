@@ -2074,18 +2074,24 @@ let lastPickedDisputeMode = 'coin';
       }
     }
 
+// Снимаем замок отвязки, если игру открыли по ссылке-приглашению
+    if (window.Telegram?.WebApp?.initDataUnsafe?.start_param) {
+      localStorage.removeItem('td_unlinked');
+    }
+
     // Управляемый сброс и повторное подключение по желанию
     document.addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
       const txt = btn.textContent || '';
 
-      // 1. Когда сами нажимаете «Объединить профили» — разрешаем приклеить старую или новую пару
-      if (txt.includes('Объединить профили')) {
+      // 1. Снимаем замок при попытке объединить профили или отправить приглашение
+      if (txt.includes('Объединить профили') || txt.includes('Отправить приглашение')) {
         localStorage.removeItem('td_unlinked');
         return;
-          }
-      // 2. Когда нажимаете «Сбросить текущую пару» — отвязываем без зависаний, но не удаляем историю
+      }
+
+      // 2. Когда нажимаете «Сбросить текущую пару» — ставим замок, но не удаляем историю
       if (txt.includes('Сбросить текущую пару')) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -2097,7 +2103,7 @@ let lastPickedDisputeMode = 'coin';
           if (typeof safeSet === 'function') safeSet('td_user', user);
         }
         if (typeof updateUI === 'function') updateUI();
-        if (typeof notify === 'function') notify('Пара отвязана 💔', 'Чтобы вернуть её, просто снова введи код партнёра', 'all', '💔');
+        if (typeof notify === 'function') notify('Пара отвязана 💔', 'Нажми «Отправить приглашение» или введи код, чтобы вернуть пару', 'all', '💔');
       }
     }, true);
 
