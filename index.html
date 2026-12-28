@@ -1604,6 +1604,21 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       pushToCloud({ duel: duelState });
     };
 
+let tapSyncTimer = null;
+    function scheduleTapSync() {
+      if (duelState.winner) {
+        clearTimeout(tapSyncTimer);
+        tapSyncTimer = null;
+        pushToCloud({ duel: duelState });
+        return;
+      }
+      if (tapSyncTimer) return;
+      tapSyncTimer = setTimeout(() => {
+        tapSyncTimer = null;
+        pushToCloud({ duel: duelState });
+      }, 350);
+    }
+
     const origTapDuel = window.tapDuel;
     window.tapDuel = function(p) {
       if (!user?.partnerCode) { if (origTapDuel) origTapDuel(p); return; }
@@ -1620,7 +1635,7 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
         if (duelState.taps2 >= 25) duelState.winner = duelState.p2Name || 'Партнёр';
       }
       renderOnlineDuelUI();
-      pushToCloud({ duel: duelState });
+      scheduleTapSync();
     };
 
     const origResetDuel = window.resetDuel;
@@ -1629,6 +1644,27 @@ let seenCount = Number(localStorage.getItem('td_seen_cnt') || chat.length);
       duelState = { id: 't_' + Date.now(), mode: 'taps', p1Uid: uid, p1Name: user?.name || uname, taps1: 0, taps2: 0, winner: '' };
       pushToCloud({ duel: duelState });
     };
+
+    // Умная «Монетка судьбы»: отправляет выпавший вариант в чат пары
+    document.addEventListener('click', (e) => {
+      const box = e.target.closest('#tab-disputes');
+      if (!box) return;
+      const txt = (e.target.textContent || '').trim();
+      if (txt.includes('Бросить монетку') || txt.includes('Подбросить')) {
+        const inputs = Array.from(box.querySelectorAll('input'));
+        const opt1 = (inputs[0]?.value || 'Орёл').trim();
+        const opt2 = (inputs[1]?.value || 'Решка').trim();
+        setTimeout(() => {
+          const resEl = box.querySelector('#coinResult, .coin-result, [id*="coin"]');
+          const raw = (resEl?.innerText || '').trim();
+          if (raw && raw.length < 120 && typeof chat !== 'undefined') {
+            const detail = raw.includes('Орёл') ? opt1 : (raw.includes('Решка') ? opt2 : raw.replace(/\n+/g, ' — '));
+            chat.push({ type: 'txt', me: true, text: '🪙 Монетка судьбы: ' + raw.replace(/\n+/g, ' ') + ' (' + detail + ')' });
+            if (typeof drawChat === 'function') drawChat();
+          }
+        }, 1250);
+      }
+    }, true);
 
     // === 2. ОБЩИЕ ДАТЫ И МЕЧТЫ + ЗАЩИТА ОТ ФАРМА ===
     if (typeof window.addWish === 'function') {
