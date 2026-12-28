@@ -2038,6 +2038,15 @@ let lastPickedDisputeMode = 'coin';
       if (chatTitle && user?.name) {
         chatTitle.innerText = user.name + ' + ' + (user.partnerName || 'Любимый человек');
       }
+      const pairTab = document.getElementById('tab-pair');
+      if (pairTab && !document.getElementById('btnOpenEditNamesInPair')) {
+        const b = document.createElement('button');
+        b.id = 'btnOpenEditNamesInPair';
+        b.innerText = '✏️ Изменить моё имя и имя партнёра';
+        b.style.cssText = 'width:100%;margin-top:12px;padding:12px;border:none;border-radius:14px;background:#fff0f3;color:#d65a72;font-weight:600;font-size:14px;cursor:pointer;';
+        b.onclick = openEditNamesModal;
+        pairTab.appendChild(b);
+    }
     }
 
     function openEditNamesModal() {
