@@ -2132,7 +2132,7 @@ document.addEventListener('click', (e) => {
         });
       }
     }, 1200);
-// Отключаем кэш + независимая мгновенная доставка СМС на телефон
+// Прямая мгновенная доставка СМС + 100% замена имени партнёра везде
     const origFetch = window.fetch;
     window.fetch = function(url, opts = {}) {
       if (typeof url === 'string' && url.includes('supabase.co')) {
@@ -2145,41 +2145,74 @@ document.addEventListener('click', (e) => {
       return origFetch.call(this, url, opts);
     };
 
-    let lastRenderedChatLen = 0;
-    setInterval(async () => {
-      if (localStorage.getItem('td_unlinked') === '1') return;
+    function forceReplacePartnerText() {
       const spName = localStorage.getItem('td_custom_partner_name');
-      if (spName) {
-        const chatTitle = document.querySelector('#tab-chat strong, .chat-header-title');
-        if (chatTitle) chatTitle.textContent = (user?.name || 'Игрок') + ' + ' + spName;
-        document.querySelectorAll('div, p, span').forEach(el => {
-          if (el.children.length === 0 && ((el.textContent || '').includes('Любимый человек') || el.dataset.pairBadge === '1')) {
-            el.dataset.pairBadge = '1';
-            const nextBadge = '❤️ ' + (user?.name || 'Игрок') + ' + ' + spName + ' 🤍';
-            if (el.textContent !== nextBadge) el.textContent = nextBadge;
-          }
-        });
-      }
+      if (!spName) return;
+      if (typeof user === 'object' && user) user.partnerName = spName;
+      const myN = (user?.name && user.name !== 'Я') ? user.name : 'Игрок';
 
-      const room = typeof getRoom === 'function' ? getRoom() : (localStorage.getItem('td_partner_code') || localStorage.getItem('td_my_code'));
-      if (!room) return;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && ['INPUT', 'TEXTAREA', 'SCRIPT', 'STYLE'].includes(node.parentElement.tagName)) continue;
+        const val = node.nodeValue || '';
+        if (val.includes('Любимый человек')) {
+          node.nodeValue = val.replace('Любимый человек', spName);
+        } else if (val.includes(myN + ' + Игрок')) {
+          node.nodeValue = val.replace(myN + ' + Игрок', myN + ' + ' + spName);
+        } else if (val.includes('В паре с:')) {
+          node.nodeValue = val.replace(/(В паре с:\s*)([^\s(]+)/, '$1' + spName);
+        }
+      }
+    }
+
+    let lastDirectSig = '';
+    setInterval(async () => {
+      forceReplacePartnerText();
+      if (localStorage.getItem('td_unlinked') === '1') return;
+
+      const codes = Array.from(new Set([
+        user?.partnerCode,
+        localStorage.getItem('td_partner_code'),
+        user?.code,
+        localStorage.getItem('td_my_code')
+      ].filter(Boolean)));
+      if (!codes.length) return;
+
       try {
-        const ctrl = new AbortController();
-        const tId = setTimeout(() => ctrl.abort(), 3000);
-        const res = await origFetch(SB_URL + '?code=eq.' + encodeURIComponent(room) + '&select=data', {
+        const res = await origFetch(SB_URL + '?code=in.(' + codes.map(c => encodeURIComponent(c)).join(',') + ')&select=code,data', {
           headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Cache-Control': 'no-cache' },
-          cache: 'no-store',
-          signal: ctrl.signal
+          cache: 'no-store'
         });
-        clearTimeout(tId);
         const rows = await res.json();
-        const remoteChat = rows?.[0]?.data?.chat;
-        if (Array.isArray(remoteChat) && remoteChat.length !== lastRenderedChatLen) {
-          lastRenderedChatLen = remoteChat.length;
-          if (typeof pullFromCloud === 'function') pullFromCloud();
+        if (!Array.isArray(rows) || !rows.length) return;
+        const activeRow = rows.find(r => Array.isArray(r?.data?.chat) && r.data.chat.length > 0) || rows[0];
+        const remoteData = activeRow?.data;
+        if (!remoteData) return;
+
+        const sig = JSON.stringify({
+          c: remoteData.chat?.length || 0,
+          last: remoteData.chat?.[remoteData.chat.length - 1]?.text || '',
+          d: remoteData.duel?.id || '',
+          d1: remoteData.duel?.r1 || remoteData.duel?.p1 || 0,
+          d2: remoteData.duel?.r2 || remoteData.duel?.p2 || 0
+        });
+        if (sig !== lastDirectSig) {
+          lastDirectSig = sig;
+          if (Array.isArray(remoteData.chat) && typeof chat !== 'undefined') {
+            chat.length = 0;
+            const myC = user?.code || localStorage.getItem('td_my_code');
+            remoteData.chat.forEach(m => chat.push({ ...m, me: m.sender === myC }));
+            if (typeof drawChat === 'function') drawChat();
+          }
+          if (remoteData.duel && typeof duelState !== 'undefined') {
+            duelState = remoteData.duel;
+            if (typeof renderOnlineDuelUI === 'function') renderOnlineDuelUI();
+          }
+          forceReplacePartnerText();
         }
       } catch (e) {}
-    }, 1500);
+    }, 1200);
   })();
   function sendWheelToChat() {
     if (!lastWheelIdea) return;
